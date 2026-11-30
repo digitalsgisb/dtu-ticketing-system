@@ -19,10 +19,12 @@ import { pushConfigured, pushSubscriptionCount, sendTestPush } from "../push.js"
 import { withTaskProgress } from "../projectTasks.js";
 import { groupLinksFor, withProjectGroups, projectGroupMembers } from "../projectGroups.js";
 import { monthlyReviewRouter } from "../monthlyReview.js";
+import { dtuLogRouter } from "../dtuLogs.js";
 import { maxSystemLinks as maxProjectLinks, parseSystemLinks as parseProjectLinks, systemLinkSchema as projectLinkSchema, normalizeSystemUrl as normalizeProjectUrl, type SystemLinkInput as ProjectLinkInput } from "../systemLinks.js";
 
 export const staffRouter = Router();
 staffRouter.use("/monthly-review", monthlyReviewRouter);
+staffRouter.use(dtuLogRouter);
 staffRouter.get("/live", (_req, res) => addLiveClient(res));
 staffRouter.get("/push/config", (_req, res) => res.json({ publicKey: pushConfigured ? config.vapid.publicKey : null }));
 staffRouter.post("/push/subscriptions", (req, res) => {

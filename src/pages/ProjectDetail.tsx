@@ -1,7 +1,7 @@
 import { flattenProjectGroups, type GroupableProject } from "../projectGroups";
 import { ProjectGroupContext } from "../components/ProjectGroups";
 import { applyGroupOverrides, useGroupEditing } from "../groupEditing";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
 import { useAuth } from "../auth";
@@ -12,6 +12,8 @@ import { compressProgressImage } from "../progressImages";
 import { TaskProgress } from "../components/TaskProgress";
 import { useLiveRefresh } from "../live";
 import { WorkItems } from "../components/WorkItems";
+import { DtuLog } from "../components/DtuLog";
+import { logSummaryLine, type ProjectLog } from "../dtuLog";
 
 const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
 const projectStatusOptions = [
@@ -149,6 +151,7 @@ export function ProjectDetailPage() {
     </div>
     {canUpdateProgress && <button type="button" className="mobile-progress-action" onClick={() => setUpdatingProgress(true)}><span><small>Project progress</small><strong>{displayedProgress}%</strong></span><b>Update now <i>→</i></b></button>}
     <SystemLinks links={links} project={project} canEditGroup={user?.role === "admin" || user?.role === "lead"} />
+    <DtuLog projectId={project.id} canLog={canUpdateProgress} user={user} />
     <section className="project-update-panel">
       <div className="project-update-heading">
         <div><span className="eyebrow">Team update</span><h2>Current progress</h2></div>
@@ -224,7 +227,24 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
   const [previews, setPreviews] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [logSince, setLogSince] = useState<ProjectLog["sinceLastUpdate"] | null>(null);
+  const [usedHints, setUsedHints] = useState<string[]>([]);
+  const updateRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews]);
+  useEffect(() => {
+    let cancelled = false;
+    void api<ProjectLog>(`/api/staff/projects/${project.id}/logs`).then(log => { if (!cancelled) setLogSince(log.sinceLastUpdate); }).catch(() => undefined);
+    const focus = requestAnimationFrame(() => updateRef.current?.focus({ preventScroll: true }));
+    return () => { cancelled = true; cancelAnimationFrame(focus); };
+  }, [project.id]);
+  const addToUpdate = (hint: string, text: string) => {
+    setForm(current => ({ ...current, currentUpdate: (current.currentUpdate.trim() ? `${current.currentUpdate.trimEnd()}
+${text}` : text).slice(0, 1000) }));
+    setUsedHints(current => [...current, hint]);
+    requestAnimationFrame(() => updateRef.current?.focus());
+  };
+  const lastPlanned = String(project.next_action ?? "").trim();
+  const logLine = logSince ? logSummaryLine(logSince) : "";
   useEffect(() => {
     localStorage.setItem(draftKey, JSON.stringify(form));
   }, [draftKey, form]);
@@ -252,8 +272,16 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
     setFiles(current => current.filter((_, itemIndex) => itemIndex !== index));
     setPreviews(current => current.filter((_, itemIndex) => itemIndex !== index));
   };
+  const canPublish = !saving && form.currentUpdate.trim().length >= 3;
+  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && canPublish) {
+      event.preventDefault();
+      event.currentTarget.requestSubmit();
+    }
+  };
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (!canPublish) return;
     setError("");
     setSaving(true);
     const body = new FormData();
@@ -272,7 +300,7 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
     }
   };
   return <Modal title="Quick progress update" onClose={onClose}>
-    <form className="form-stack progress-update-form" onSubmit={save}>
+    <form className="form-stack progress-update-form" onSubmit={save} onKeyDown={onKeyDown}>
       <ErrorNotice message={error} />
       <div className="progress-update-summary"><span className="mono">{project.project_no}</span><strong>{project.name}</strong><small>Your draft is saved on this device until you publish it.</small></div>
       <section className="quick-progress-control" aria-labelledby="progress-control-title">
@@ -292,8 +320,18 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
           {projectStatusOptions.map(([value, label]) => <button type="button" className={form.status === value ? "active" : ""} aria-pressed={form.status === value} key={value} onClick={() => setForm({ ...form, status: value, progress: completeLikeProjectStatuses.has(value) ? 100 : form.progress })}>{label}</button>)}
         </div>
       </section>
+      {(lastPlanned || logLine) && <section className="progress-context" aria-label="Shortcuts">
+        {lastPlanned && <div className="progress-context-item">
+          <div><small>Last next step</small><p>{lastPlanned}</p></div>
+          <button type="button" disabled={usedHints.includes("planned")} onClick={() => addToUpdate("planned", `Done: ${lastPlanned}`)}>{usedHints.includes("planned") ? "Added" : "Mark done"}</button>
+        </div>}
+        {logSince && logLine && <div className="progress-context-item">
+          <div><small>Log since last update</small><p>{logSince.total} {logSince.total === 1 ? "entry" : "entries"}{logSince.issue + logSince.down ? `, ${logSince.issue + logSince.down} problem${logSince.issue + logSince.down === 1 ? "" : "s"}` : ""}{logSince.open ? `, ${logSince.open} open` : ""}</p></div>
+          <button type="button" disabled={usedHints.includes("log")} onClick={() => addToUpdate("log", logLine)}>{usedHints.includes("log") ? "Added" : "Add"}</button>
+        </div>}
+      </section>}
       <div className="progress-update-fields">
-        <label><span>What changed?</span><small>A short sentence is enough. Mention the outcome, progress, or blocker.</small><textarea required minLength={3} maxLength={1000} rows={3} value={form.currentUpdate} onChange={e => setForm({ ...form, currentUpdate: e.target.value })} placeholder="Example: User testing is complete and three fixes were identified." /></label>
+        <label><span>What changed?</span><small>A short sentence is enough. Mention the outcome, progress, or blocker.</small><textarea ref={updateRef} required minLength={3} maxLength={1000} rows={3} value={form.currentUpdate} onChange={e => setForm({ ...form, currentUpdate: e.target.value })} placeholder="Example: User testing is complete and three fixes were identified." /></label>
         <label><span>What happens next? <em>Optional</em></span><small>Add an owner or date if that helps the team.</small><textarea maxLength={1000} rows={2} value={form.nextAction} onChange={e => setForm({ ...form, nextAction: e.target.value })} placeholder="Example: Hafiz will prepare the pilot by Friday." /></label>
       </div>
       <section className="quick-photo-control">
@@ -305,7 +343,7 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
         <small>Large photos are compressed before upload.</small>
       </section>
       {previews.length > 0 && <div className="briefing-upload-previews progress-photo-previews">{previews.map((preview, index) => <figure key={preview}><img src={preview} alt={`Selected progress ${index + 1}`} /><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => removeFile(index)}>×</button></figure>)}</div>}
-      <div className="form-actions progress-update-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary" disabled={saving || form.currentUpdate.trim().length < 3}>{saving ? "Publishing..." : "Publish update"}</button>
+      <div className="form-actions progress-update-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary" disabled={!canPublish}>{saving ? "Publishing..." : "Publish update"}</button>
         <small>{files.length ? `${files.length} photo${files.length === 1 ? "" : "s"} ready` : `${form.progress}% · ${projectStatusOptions.find(([value]) => value === form.status)?.[1]}`}</small>
       </div>
     </form>
