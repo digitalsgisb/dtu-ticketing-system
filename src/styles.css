@@ -1821,6 +1821,14 @@ input:hover, select:hover, textarea:hover { border-color: #b8cfd4; }
 .progress-update-fields label > span { color: #284d60; font-size: 12px; }
 .progress-update-fields label > small { margin-top: -3px; line-height: 1.45; }
 .progress-update-fields textarea { background: white; }
+.progress-context { display: grid; gap: 8px; }
+.progress-context-item { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px; border: 1px dashed #c6dfe1; border-radius: 12px; background: #fbfdfd; }
+.progress-context-item > div { min-width: 0; }
+.progress-context-item small { color: #6d8592; font-size: 11px; font-weight: 700; }
+.progress-context-item p { margin: 2px 0 0; color: #284d60; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.progress-context-item button { flex: none; min-height: 36px; padding: 6px 12px; border: 1px solid #9fcfcf; border-radius: 9px; color: #11655d; background: #effaf8; font-size: 12px; font-weight: 800; cursor: pointer; }
+.progress-context-item button:disabled { border-color: transparent; color: #7a929c; background: transparent; cursor: default; }
+@media (max-width: 520px) { .progress-context-item { flex-direction: column; align-items: stretch; } .progress-context-item button { min-height: 42px; } }
 .system-links-panel {
   margin-bottom: 18px;
   padding: 20px 22px;

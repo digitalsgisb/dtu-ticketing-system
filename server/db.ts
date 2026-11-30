@@ -491,6 +491,23 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
 db.exec("CREATE INDEX IF NOT EXISTS idx_project_group_links_group ON project_group_links(group_id, sort_order)");
+db.exec(`CREATE TABLE IF NOT EXISTS dtu_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  log_date TEXT NOT NULL,
+  severity TEXT NOT NULL CHECK(severity IN ('stable','minor','issue','down')),
+  summary TEXT NOT NULL DEFAULT '',
+  action_taken TEXT NOT NULL DEFAULT '',
+  resolved INTEGER NOT NULL DEFAULT 1 CHECK(resolved IN (0, 1)),
+  resolved_at TEXT,
+  resolved_by_name TEXT,
+  author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  author_name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+db.exec("CREATE INDEX IF NOT EXISTS idx_dtu_logs_project_date ON dtu_logs(project_id, log_date DESC, created_at DESC)");
+db.exec("CREATE INDEX IF NOT EXISTS idx_dtu_logs_open ON dtu_logs(project_id, resolved)");
 db.exec("CREATE INDEX IF NOT EXISTS idx_work_item_assignees_user ON work_item_assignees(user_id, work_item_id)");
 db.exec("CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)");
 db.exec("INSERT OR IGNORE INTO work_item_assignees(work_item_id, user_id) SELECT id, assignee_id FROM work_items WHERE assignee_id IS NOT NULL");
@@ -558,7 +575,7 @@ export function resetDatabaseForTests() {
   if (process.env.NODE_ENV !== "test") return;
   for (const table of [
     "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
-    "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
+    "dtu_logs", "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
     "import_batches", "users", "departments", "counters"
   ]) {
     db.prepare(`DELETE FROM ${table}`).run();

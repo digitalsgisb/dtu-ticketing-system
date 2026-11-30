@@ -755,6 +755,66 @@ describe("DTU Control Centre API", () => {
     expect(withoutOwner.body.project.owner_name).toBeNull();
   });
 
+  it("keeps a per-project DTU log that feeds the next progress update", async () => {
+    const created = await request(app).post("/api/staff/projects")
+      .set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "Stability Log Project", departmentName: "DTU", priority: "medium" });
+    expect(created.status).toBe(201);
+    const projectId = created.body.id;
+    const other = await request(app).post("/api/staff/projects")
+      .set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "Unrelated Log Project", departmentName: "DTU", priority: "low" });
+
+    const stable = await request(app).post(`/api/staff/projects/${projectId}/logs`)
+      .set("Cookie", managedCookie).set("x-csrf-token", managedCsrf).send({ severity: "stable" });
+    expect(stable.status).toBe(201);
+    expect(stable.body.entry).toMatchObject({ severity: "stable", resolved: true, summary: "" });
+
+    const vague = await request(app).post(`/api/staff/projects/${projectId}/logs`)
+      .set("Cookie", managedCookie).set("x-csrf-token", managedCsrf).send({ severity: "issue" });
+    expect(vague.status).toBe(400);
+    const future = await request(app).post(`/api/staff/projects/${projectId}/logs`)
+      .set("Cookie", managedCookie).set("x-csrf-token", managedCsrf).send({ severity: "stable", logDate: "2999-01-01" });
+    expect(future.status).toBe(400);
+
+    const issue = await request(app).post(`/api/staff/projects/${projectId}/logs`)
+      .set("Cookie", managedCookie).set("x-csrf-token", managedCsrf)
+      .send({ severity: "issue", summary: "Line 3 gateway dropped readings for 20 minutes", actionTaken: "Restarted the gateway" });
+    expect(issue.status).toBe(201);
+    expect(issue.body.entry.resolved).toBe(false);
+    await request(app).post(`/api/staff/projects/${other.body.id}/logs`)
+      .set("Cookie", cookie).set("x-csrf-token", csrf).send({ severity: "down", summary: "Different system outage" });
+
+    const log = await request(app).get(`/api/staff/projects/${projectId}/logs`).set("Cookie", cookie);
+    expect(log.status).toBe(200);
+    expect(log.body.entries).toHaveLength(2);
+    expect(log.body.open.map((entry: { id: number }) => entry.id)).toEqual([issue.body.entry.id]);
+    expect(log.body.days).toHaveLength(14);
+    expect(log.body.days.at(-1)).toMatchObject({ date: log.body.today, severity: "issue", count: 2 });
+    expect(log.body.sinceLastUpdate).toMatchObject({ total: 2, stable: 1, issue: 1, open: 1 });
+    expect(log.body.sinceLastUpdate.highlights[0].summary).toContain("gateway");
+
+    const adminDelete = await request(app).delete(`/api/staff/logs/${issue.body.entry.id}`).set("Cookie", cookie).set("x-csrf-token", csrf);
+    expect(adminDelete.status).toBe(200);
+    const restored = await request(app).post(`/api/staff/projects/${projectId}/logs`)
+      .set("Cookie", cookie).set("x-csrf-token", csrf).send({ severity: "minor", summary: "Dashboard loaded slowly", resolved: false });
+    const memberDelete = await request(app).delete(`/api/staff/logs/${restored.body.entry.id}`).set("Cookie", managedCookie).set("x-csrf-token", managedCsrf);
+    expect(memberDelete.status).toBe(403);
+
+    const resolved = await request(app).patch(`/api/staff/logs/${restored.body.entry.id}`)
+      .set("Cookie", managedCookie).set("x-csrf-token", managedCsrf).send({ resolved: true });
+    expect(resolved.status).toBe(200);
+    expect(resolved.body.entry).toMatchObject({ resolved: true, resolved_by_name: expect.any(String) });
+
+    db.prepare("UPDATE dtu_logs SET created_at = datetime('now', '-1 minute') WHERE project_id = ?").run(projectId);
+    const progress = await request(app).patch(`/api/staff/projects/${projectId}/progress`)
+      .set("Cookie", cookie).set("x-csrf-token", csrf).field("currentUpdate", "Gateway stabilised after the restart.");
+    expect(progress.status).toBe(200);
+    const afterUpdate = await request(app).get(`/api/staff/projects/${projectId}/logs`).set("Cookie", cookie);
+    expect(afterUpdate.body.sinceLastUpdate.total).toBe(0);
+    expect(afterUpdate.body.open).toHaveLength(0);
+  });
+
   it("lets the project owner publish a progress update", async () => {
     const created = await request(app).post("/api/staff/projects")
       .set("Cookie", cookie).set("x-csrf-token", csrf)
