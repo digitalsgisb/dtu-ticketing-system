@@ -77,7 +77,7 @@ function UsersPanel({ users, currentUserId, onChanged }: { users: any[]; current
           <div className="form-grid">
             <label>Role<select value={form.role} onChange={event => setForm({ ...form, role: event.target.value })}><option>member</option><option>lead</option><option>admin</option></select></label>
           </div>
-          <label>Temporary password<PasswordInput required minLength={12} value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} autoComplete="new-password" /><small>At least 12 characters with upper, lower, and numeric characters. User must change it after first sign-in.</small></label>
+          <label>Temporary password<PasswordInput required minLength={12} value={form.password} onChange={event => setForm({ ...form, password: event.target.value })} autoComplete="new-password" /><small>At least 12 characters with upper and lower case letters, plus a number or symbol. User must change it after first sign-in.</small></label>
           <button className="button button-primary">Create account</button>
         </form>
       </section>
@@ -137,7 +137,7 @@ function UserEditor({ user, isCurrentUser, onClose, onSaved }: { user: any; isCu
       {message && <div className="notice notice-success">{message}</div>}
       {issuedPassword && <TemporaryPasswordNotice password={issuedPassword} />}
       <p className="muted">Existing passwords cannot be viewed. Set a new temporary password if someone has forgotten theirs.</p>
-      <label>New temporary password<PasswordInput required minLength={12} value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" /><small>At least 12 characters with upper, lower, and numeric characters.</small></label>
+      <label>New temporary password<PasswordInput required minLength={12} value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" /><small>At least 12 characters with upper and lower case letters, plus a number or symbol.</small></label>
       <button className="button button-secondary">Reset and sign out user</button>
     </form>
   </Modal>;

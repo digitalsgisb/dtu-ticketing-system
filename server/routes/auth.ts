@@ -65,9 +65,9 @@ authRouter.post("/password", authenticate, requireCsrf, async (req, res) => {
   const authReq = req as AuthenticatedRequest;
   const parsed = z.object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(12).max(200).regex(/[A-Z]/).regex(/[a-z]/).regex(/[0-9]/)
+    newPassword: z.string().min(12).max(200).regex(/[A-Z]/).regex(/[a-z]/).regex(/[^A-Za-z]/)
   }).safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ error: "Use at least 12 characters with upper, lower, and numeric characters" });
+  if (!parsed.success) return res.status(400).json({ error: "Use at least 12 characters with upper and lower case letters, plus a number or symbol" });
   const row = db.prepare("SELECT password_hash FROM users WHERE id = ?").get(authReq.user.id) as { password_hash: string };
   if (!(await verifyPassword(parsed.data.currentPassword, row.password_hash))) return res.status(400).json({ error: "Current password is incorrect" });
   const hash = await argon2.hash(parsed.data.newPassword, { type: argon2.argon2id });

@@ -60,7 +60,7 @@ export function ProfilePage() {
           <ErrorNotice message={passwordError} />
           {passwordSaved && <div className="notice notice-success" role="status">Password changed.</div>}
           <label>Current password<PasswordInput required autoComplete="current-password" value={passwords.currentPassword} onChange={event => setPasswords({ ...passwords, currentPassword: event.target.value })} /></label>
-          <label>New password<PasswordInput required minLength={12} autoComplete="new-password" value={passwords.newPassword} onChange={event => setPasswords({ ...passwords, newPassword: event.target.value })} /><small>At least 12 characters with upper, lower, and numeric characters.</small></label>
+          <label>New password<PasswordInput required minLength={12} autoComplete="new-password" value={passwords.newPassword} onChange={event => setPasswords({ ...passwords, newPassword: event.target.value })} /><small>At least 12 characters with upper and lower case letters, plus a number or symbol.</small></label>
           <label>Confirm new password<PasswordInput required autoComplete="new-password" value={passwords.confirm} onChange={event => setPasswords({ ...passwords, confirm: event.target.value })} /></label>
           <button className="button button-secondary" disabled={passwordSaving}>{passwordSaving ? "Changing…" : "Change password"}</button>
         </form>

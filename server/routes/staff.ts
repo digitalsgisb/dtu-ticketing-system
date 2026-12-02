@@ -82,7 +82,7 @@ const projectStatuses = ["planned", "in_progress", "on_hold", "complete_monitori
 const activeProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring"] as const;
 const mutableProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "completed"] as const;
 const completeLikeProjectStatuses = new Set<string>(["complete_monitoring", "completed"]);
-const staffPassword = z.string().min(12).max(200).regex(/[A-Z]/).regex(/[a-z]/).regex(/[0-9]/);
+const staffPassword = z.string().min(12).max(200).regex(/[A-Z]/).regex(/[a-z]/).regex(/[^A-Za-z]/);
 
 function normalizeImageUploads(files: Express.Multer.File[]) {
   for (const file of files) {
@@ -1743,7 +1743,7 @@ staffRouter.post("/users/:id/reset-password", requireRole("admin"), async (req, 
   if (!existing) return res.status(404).json({ error: "User not found" });
   const parsed = z.object({ password: staffPassword }).safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: "Use at least 12 characters with upper, lower, and numeric characters" });
+    return res.status(400).json({ error: "Use at least 12 characters with upper and lower case letters, plus a number or symbol" });
   }
   const hash = await argon2.hash(parsed.data.password, { type: argon2.argon2id });
   db.transaction(() => {

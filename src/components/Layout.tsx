@@ -212,7 +212,7 @@ function PasswordChange({ onChanged }: { onChanged: () => void }) {
       <p className="muted">For security, replace the temporary password before using the control centre.</p>
       <ErrorNotice message={error} />
       <label>Temporary password<PasswordInput autoComplete="current-password" required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} /></label>
-      <label>New password<PasswordInput autoComplete="new-password" required minLength={12} value={newPassword} onChange={e => setNewPassword(e.target.value)} /><small>At least 12 characters with upper, lower, and numeric characters.</small></label>
+      <label>New password<PasswordInput autoComplete="new-password" required minLength={12} value={newPassword} onChange={e => setNewPassword(e.target.value)} /><small>At least 12 characters with upper and lower case letters, plus a number or symbol.</small></label>
       <label>Confirm new password<PasswordInput autoComplete="new-password" required value={confirm} onChange={e => setConfirm(e.target.value)} /></label>
       <button className="button button-primary button-large">Save password</button>
     </form>
