@@ -20,11 +20,13 @@ import { withTaskProgress } from "../projectTasks.js";
 import { groupLinksFor, withProjectGroups, projectGroupMembers } from "../projectGroups.js";
 import { monthlyReviewRouter } from "../monthlyReview.js";
 import { dtuLogRouter } from "../dtuLogs.js";
+import { systemMonitorRouter } from "../systemMonitor.js";
 import { maxSystemLinks as maxProjectLinks, parseSystemLinks as parseProjectLinks, systemLinkSchema as projectLinkSchema, normalizeSystemUrl as normalizeProjectUrl, type SystemLinkInput as ProjectLinkInput } from "../systemLinks.js";
 
 export const staffRouter = Router();
 staffRouter.use("/monthly-review", monthlyReviewRouter);
 staffRouter.use(dtuLogRouter);
+staffRouter.use("/system-monitor", systemMonitorRouter);
 staffRouter.get("/live", (_req, res) => addLiveClient(res));
 staffRouter.get("/push/config", (_req, res) => res.json({ publicKey: pushConfigured ? config.vapid.publicKey : null }));
 staffRouter.post("/push/subscriptions", (req, res) => {
@@ -634,6 +636,23 @@ staffRouter.get("/projects", (_req, res) => {
   const links = db.prepare("SELECT id, project_id, title, url FROM project_links ORDER BY sort_order, id").all() as Array<{ id: number; project_id: number; title: string; url: string }>;
   const linksByProject = new Map<number, Array<{ id: number; title: string; url: string }>>();
   for (const { project_id: projectId, ...link } of links) linksByProject.set(projectId, [...(linksByProject.get(projectId) ?? []), link]);
+  // A project's team: its owner plus everyone assigned to any of its work items.
+  const teamRows = db.prepare(`
+    SELECT p.id AS project_id, u.id, u.name, 1 AS is_owner FROM projects p JOIN users u ON u.id = p.owner_id
+    UNION
+    SELECT w.project_id, u.id, u.name, 0 AS is_owner FROM work_item_assignees a
+      JOIN work_items w ON w.id = a.work_item_id JOIN users u ON u.id = a.user_id
+      WHERE w.project_id IS NOT NULL
+  `).all() as Array<{ project_id: number; id: number; name: string; is_owner: number }>;
+  const teamByProject = new Map<number, Map<number, { id: number; name: string; owner: boolean }>>();
+  for (const row of teamRows) {
+    const team = teamByProject.get(row.project_id) ?? new Map();
+    const existing = team.get(row.id);
+    team.set(row.id, { id: row.id, name: row.name, owner: Boolean(existing?.owner || row.is_owner) });
+    teamByProject.set(row.project_id, team);
+  }
+  const teamFor = (projectId: number) => [...(teamByProject.get(projectId)?.values() ?? [])]
+    .sort((left, right) => Number(right.owner) - Number(left.owner) || left.name.localeCompare(right.name));
   res.json(withProjectGroups(withTaskProgress(db.prepare(`
     SELECT p.*, u.name AS owner_name,
       (SELECT pui.id FROM project_update_images pui
@@ -643,7 +662,7 @@ staffRouter.get("/projects", (_req, res) => {
       SUM(CASE WHEN w.status NOT IN ('resolved','closed') THEN 1 ELSE 0 END) AS open_count
     FROM projects p LEFT JOIN users u ON u.id = p.owner_id LEFT JOIN work_items w ON w.project_id = p.id
     GROUP BY p.id ORDER BY p.updated_at DESC
-  `).all() as Array<{ id: number }>).map(project => ({ ...project, links: linksByProject.get(project.id) ?? [] }))));
+  `).all() as Array<{ id: number }>).map(project => ({ ...project, links: linksByProject.get(project.id) ?? [], team: teamFor(project.id) }))));
 });
 
 staffRouter.get("/project-links", (_req, res) => {

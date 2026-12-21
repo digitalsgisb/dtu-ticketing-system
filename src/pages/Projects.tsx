@@ -18,18 +18,18 @@ const projectStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["
 const projectNavigationKey = "dtu-project-presentation";
 const projectScrollKey = "dtu-project-return-scroll";
 
-function savedProjectPreferences(myProjectsOnly: boolean) {
-  try { return JSON.parse(sessionStorage.getItem(`dtu-project-preferences-${myProjectsOnly ? "mine" : "all"}`) || "{}"); }
+function savedProjectPreferences() {
+  try { return JSON.parse(sessionStorage.getItem("dtu-project-preferences-all") || "{}"); }
   catch { return {}; }
 }
 
-export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: boolean }) {
+export function ProjectsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const [params] = useSearchParams();
   const groupFilter = params.get("group");
   const [grouped, setGrouped] = useState(true);
-  const saved = useMemo(() => savedProjectPreferences(myProjectsOnly), [myProjectsOnly]);
+  const saved = useMemo(() => savedProjectPreferences(), []);
   const [projects, setProjects] = useState<any[] | null>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [search, setSearch] = useState(params.get("search") ?? saved.search ?? "");
@@ -45,8 +45,8 @@ export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: bool
   useLiveRefresh(load);
   useEffect(() => { if (params.has("search")) { setSearch(params.get("search") || ""); setFilter("all"); setProgressFilter("all"); setDeadlineFilter("all"); setSort("updated_desc"); } }, [params]);
   useEffect(() => {
-    sessionStorage.setItem(`dtu-project-preferences-${myProjectsOnly ? "mine" : "all"}`, JSON.stringify({ search, filter, progressFilter, deadlineFilter, sort }));
-  }, [myProjectsOnly, search, filter, progressFilter, deadlineFilter, sort]);
+    sessionStorage.setItem("dtu-project-preferences-all", JSON.stringify({ search, filter, progressFilter, deadlineFilter, sort }));
+  }, [search, filter, progressFilter, deadlineFilter, sort]);
   useEffect(() => {
     if (!projects) return;
     const savedScroll = sessionStorage.getItem(projectScrollKey);
@@ -72,7 +72,6 @@ export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: bool
       const progress = projectProgress(project);
       const dueDays = daysUntil(project.due_date);
       const matchesStatus = filter === "all" || project.status === filter;
-      const matchesScope = !myProjectsOnly || isOwnedBy(project, user);
       const matchesProgress = progressFilter === "all"
         || (progressFilter === "early" && progress < 35)
         || (progressFilter === "mid" && progress >= 35 && progress < 75)
@@ -84,18 +83,17 @@ export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: bool
         || (deadlineFilter === "next30" && dueDays !== null && dueDays >= 0 && dueDays <= 30)
         || (deadlineFilter === "none" && dueDays === null);
       const haystack = `${project.group_name ?? ""} ${project.name} ${project.project_no} ${project.department_name} ${project.owner_name ?? ""} ${project.current_update ?? ""} ${project.next_action ?? ""}`.toLowerCase();
-      return (!groupFilter || String(project.group_id) === groupFilter) && matchesStatus && matchesScope && matchesProgress && matchesDeadline && query.split(/\s+/).every((word: string) => haystack.includes(word));
+      return (!groupFilter || String(project.group_id) === groupFilter) && matchesStatus && matchesProgress && matchesDeadline && query.split(/\s+/).every((word: string) => haystack.includes(word));
     }).sort((left, right) => compareProjects(left, right, sort));
-  }, [projects, search, groupFilter, filter, myProjectsOnly, user, progressFilter, deadlineFilter, sort]);
+  }, [projects, search, groupFilter, filter, progressFilter, deadlineFilter, sort]);
 
   if (!projects) return <Loading />;
 
   const canCreateProject = user?.role === "admin" || user?.role === "lead";
-  const title = myProjectsOnly ? "My Projects" : t("projects");
   const rememberProjectContext = () => {
     sessionStorage.setItem(projectNavigationKey, JSON.stringify({
       projects: flattenProjectGroups(filtered, grouped).map(item => ({ id: item.id, project_no: item.project_no, name: item.name })),
-      returnTo: `${myProjectsOnly ? "/my-projects" : "/projects"}${params.size ? `?${params}` : ""}`
+      returnTo: `/projects${params.size ? `?${params}` : ""}`
     }));
     sessionStorage.setItem(projectScrollKey, String(window.scrollY));
   };
@@ -103,45 +101,25 @@ export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: bool
   return (
     <div className="projects-page">
       <PageHeader
-        eyebrow={myProjectsOnly ? "Owned portfolio" : "Portfolio"}
-        title={title}
-        description={myProjectsOnly ? `Projects owned by ${user?.name ?? "you"}.` : "Plan, deliver, and support every DTU digitalization project."}
-        actions={<><ProjectGroupControls />{canCreateProject && !myProjectsOnly ? <button className="button button-primary" onClick={() => setShowCreate(true)}><PlusIcon />{t("newProject")}</button> : null}</>}
+        eyebrow="Portfolio"
+        title={t("projects")}
+        actions={<><ProjectGroupControls />{canCreateProject ? <button className="button button-primary" onClick={() => setShowCreate(true)}><PlusIcon />{t("newProject")}</button> : null}</>}
       />
-      <div className="project-toolbar">
-        <div className="project-toolbar-heading">
-          <div className="project-toolbar-actions">
-            <nav className="project-scope-switch" aria-label="Choose project ownership">
-              <Link to="/projects" aria-current={!myProjectsOnly ? "page" : undefined} className={!myProjectsOnly ? "active" : ""}>All projects</Link>
-              <Link to="/my-projects" aria-current={myProjectsOnly ? "page" : undefined} className={myProjectsOnly ? "active" : ""}>My projects</Link>
-            </nav>
-            {hasActiveFilters && <button type="button" className="project-filter-reset" onClick={resetFilters}>Clear filters</button>}
-          </div>
-        </div>
-        <div className="search-box project-search-box"><SearchIcon /><input aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search projects…" /></div>
-        <button type="button" className="project-mobile-filter-trigger" aria-expanded={mobileFiltersOpen} aria-controls="project-filter-controls" onClick={() => setMobileFiltersOpen(open => !open)}>
-          <span>Filters{filterCount > 0 ? ` · ${filterCount} selected` : ""}</span><i aria-hidden="true">{mobileFiltersOpen ? "−" : "+"}</i>
+      <div className="pj-toolbar">
+        <div className="search-box pj-search"><SearchIcon /><input aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search" /></div>
+        <button type="button" className="pj-filter-toggle" aria-expanded={mobileFiltersOpen} aria-controls="pj-filters" onClick={() => setMobileFiltersOpen(open => !open)}>
+          Filters{filterCount > 0 && <b>{filterCount}</b>}
         </button>
-        <div id="project-filter-controls" className={`project-filter-controls ${mobileFiltersOpen ? "is-open" : ""}`}>
-          <div className="project-filter-section">
-            <div className="project-filter-label"><strong>Status</strong></div>
-            <div className="project-filter-tabs" role="group" aria-label="Filter projects by status">
-              {projectStatusFilters.map(([value, label]) => <button type="button" aria-pressed={filter === value} key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{label}</button>)}
-            </div>
-          </div>
-          <div className="project-advanced-filters">
-            <label>Progress<select value={progressFilter} onChange={event => setProgressFilter(event.target.value)}>
-              <option value="all">Any progress</option><option value="early">0–34%</option><option value="mid">35–74%</option><option value="late">75–99%</option><option value="done">100%</option>
-            </select></label>
-            <label>Due date<select value={deadlineFilter} onChange={event => setDeadlineFilter(event.target.value)}>
-              <option value="all">Any date</option><option value="overdue">Overdue</option><option value="next14">Next 14 days</option><option value="next30">Next 30 days</option><option value="none">No date</option>
-            </select></label>
-            <label>Sort<select value={sort} onChange={event => setSort(event.target.value)}>
-              <option value="updated_desc">Most recently updated</option><option value="project_no_asc">Project ID: low to high</option><option value="project_no_desc">Project ID: high to low</option><option value="created_desc">Newest projects first</option><option value="deadline_asc">Due date: soonest first</option><option value="progress_desc">Completion: highest first</option><option value="progress_asc">Completion: lowest first</option><option value="priority">Highest priority first</option>
-            </select></label>
-          </div>
+        <div id="pj-filters" className={`pj-filters${mobileFiltersOpen ? " is-open" : ""}`}>
+          <FilterPill label="Status" value={filter} onChange={setFilter} options={projectStatusFilters} />
+          <FilterPill label="Progress" value={progressFilter} onChange={setProgressFilter} options={[["all", "Any"], ["early", "0–34%"], ["mid", "35–74%"], ["late", "75–99%"], ["done", "100%"]]} />
+          <FilterPill label="Due" value={deadlineFilter} onChange={setDeadlineFilter} options={[["all", "Any date"], ["overdue", "Overdue"], ["next14", "Next 14 days"], ["next30", "Next 30 days"], ["none", "No date"]]} />
+          <FilterPill label="Sort" value={sort} defaultValue="updated_desc" onChange={setSort} options={[["updated_desc", "Recently updated"], ["project_no_asc", "Project ID ↑"], ["project_no_desc", "Project ID ↓"], ["created_desc", "Newest first"], ["deadline_asc", "Due soonest"], ["progress_desc", "Most complete"], ["progress_asc", "Least complete"], ["priority", "Priority"]]} />
         </div>
-        <div className="project-result-summary" aria-live="polite"><strong>{filtered.length}</strong>{filtered.length !== projects.length ? ` of ${projects.length}` : ""} projects</div>
+        <div className="pj-result" aria-live="polite">
+          <span><strong>{filtered.length}</strong>{filtered.length !== projects.length ? ` of ${projects.length}` : ""} projects</span>
+          {hasActiveFilters && <button type="button" onClick={resetFilters}>Clear</button>}
+        </div>
       </div>
       {groupFilter && <Link className="text-link" to="/projects">← All project groups</Link>}
       {filtered.length ? <GroupedProjectCollection projects={filtered} grouped={grouped} onGroupingChange={setGrouped} gridClassName="project-grid" startExpanded={Boolean(groupFilter)} imageFor={(project: any) => project.latest_image_id ? `/api/staff/projects/progress-images/${project.latest_image_id}` : undefined} renderProject={project => {
@@ -153,13 +131,14 @@ export function ProjectsPage({ myProjectsOnly = false }: { myProjectsOnly?: bool
             <div className="project-card-top"><span className="mono">{project.project_no}</span><Badge value={project.status} /></div>
             <div><h2>{project.name}</h2><p>{project.description || "No project description yet."}</p></div>
             <div className="project-progress"><div><span>{t("progress")}</span><strong>{displayedProgress}%</strong></div><div className="bar"><i style={{ width: `${displayedProgress}%` }} /></div></div><TaskProgress project={project} compact />
+            <ProjectTeam team={project.team ?? []} userId={user?.id} />
             <div className="project-card-meta"><span><small>{t("department")}</small>{project.department_name}</span><span><small>{t("dueDate")}</small>{formatDate(project.due_date)}</span><span><small>Open work</small>{project.open_count || 0}</span></div>
           </div>
           </Link>
           <div className="project-card-category"><span>Category</span><CategoryBox id={project.id} name={project.name} category={project.reporting_category} onSaved={load} /></div>
           <ProjectCardSystem project={project} onOpenProject={rememberProjectContext} />
         </article>;
-      }} /> : <Empty title={myProjectsOnly ? "No owned projects match this view" : "No matching projects"} />}
+      }} /> : <Empty title="No matching projects" />}
       {showCreate && <ProjectCreateModal users={users} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); void load(); }} />}
     </div>
   );
@@ -202,9 +181,29 @@ function ProjectCreateModal({ users, onClose, onCreated }: { users: any[]; onClo
   </Modal>;
 }
 
-function isOwnedBy(project: any, user: { id: number; name: string } | null) {
-  if (!user) return false;
-  return Number(project.owner_id) === user.id || String(project.owner_name ?? "").trim().toLowerCase() === user.name.trim().toLowerCase();
+type TeamMember = { id: number; name: string; owner: boolean };
+
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase();
+
+/** Who works on this project: overlapping initials, owner first, with the viewer called out. */
+function ProjectTeam({ team, userId }: { team: TeamMember[]; userId?: number }) {
+  if (!team.length) return <div className="pj-team is-empty"><span>No one assigned yet</span></div>;
+  const shown = team.slice(0, 4);
+  const owner = team.find(member => member.owner);
+  const onIt = team.some(member => member.id === userId);
+  const others = team.length - (owner ? 1 : 0);
+  const label = owner ? `${owner.id === userId ? "You" : owner.name.split(" ")[0]}${others ? ` + ${others} ${others === 1 ? "other" : "others"}` : ""}` : `${team.length} ${team.length === 1 ? "person" : "people"}`;
+  return <div className="pj-team" title={team.map(member => `${member.name}${member.owner ? " (owner)" : ""}`).join(", ")}>
+    <ul aria-hidden="true">{shown.map(member => <li key={member.id} className={`${member.owner ? "is-owner" : ""}${member.id === userId ? " is-you" : ""}`}>{initials(member.name)}</li>)}{team.length > shown.length && <li className="is-more">+{team.length - shown.length}</li>}</ul>
+    <span><span className="sr-only">Team: </span>{label}</span>{onIt && owner?.id !== userId && <b>You're on this</b>}
+  </div>;
+}
+
+function FilterPill({ label, value, onChange, options, defaultValue = "all" }: { label: string; value: string; onChange: (value: string) => void; options: ReadonlyArray<readonly [string, string]>; defaultValue?: string }) {
+  return <label className={`pj-pill${value !== defaultValue ? " is-set" : ""}`}>
+    <span>{label}</span>
+    <select value={value} onChange={event => onChange(event.target.value)}>{options.map(([optionValue, optionLabel]) => <option key={optionValue} value={optionValue}>{optionLabel}</option>)}</select>
+  </label>;
 }
 
 function projectProgress(project: any) {

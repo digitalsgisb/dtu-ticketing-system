@@ -30,8 +30,7 @@ export function Layout() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const projectSectionActive = location.pathname.startsWith("/projects") || location.pathname.startsWith("/my-projects");
-  const [projectsOpen, setProjectsOpen] = useState(projectSectionActive);
+  const projectSectionActive = location.pathname.startsWith("/projects");
 
   useEffect(() => {
     const loadUnread = () => {
@@ -80,10 +79,6 @@ export function Layout() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (projectSectionActive) setProjectsOpen(true);
-  }, [projectSectionActive]);
-
-  useEffect(() => {
     if (!mobileOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileOpen(false);
@@ -97,8 +92,7 @@ export function Layout() {
   }, [mobileOpen]);
 
   const items: NavItem[] = [
-    ["/", t("dashboard"), <GridIcon key="grid" />],
-    ["/iot-health", "IoT health", <ScreenIcon key="iot-health" />],
+    ["/system-monitor", "System monitor", <ScreenIcon key="system-monitor" />],
     ["/factory-map", "3D Factory Map", <GridIcon key="factory-map" />],
     ["/tickets", t("tickets"), <TicketIcon key="ticket" />],
     ...(user?.role !== "member" ? [["/requests", t("requests"), <RequestIcon key="request" />] as NavItem] : []),
@@ -114,7 +108,7 @@ export function Layout() {
       ? "Profile"
     : projectSectionActive
       ? t("projects")
-      : items.find(([to]) => to === "/" ? location.pathname === "/" : location.pathname.startsWith(to))?.[1] ?? t("dashboard");
+      : items.find(([to]) => location.pathname.startsWith(to))?.[1] ?? t("dashboard");
   const today = new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "2-digit", month: "short" }).format(new Date());
 
   return (
@@ -135,15 +129,8 @@ export function Layout() {
         <div className="sidebar-workspace">
           <span className="sidebar-section-label">{roleNames[user?.role ?? "member"]} workspace</span>
           <nav>
-            <div className={`nav-group ${projectsOpen ? "is-open" : ""}`}>
-              <button type="button" className={`nav-group-trigger ${projectSectionActive ? "active" : ""}`} onClick={() => { setProjectsOpen(true); setMobileOpen(false); navigate("/projects"); }} aria-expanded={projectsOpen}>
-                <ProjectIcon /><span>{t("projects")}</span><i />
-              </button>
-              <div className="nav-subnav" aria-hidden={!projectsOpen}>
-                <NavLink to="/projects" tabIndex={projectsOpen ? undefined : -1} onClick={() => setMobileOpen(false)}>{t("allProjects")}</NavLink>
-                <NavLink to="/my-projects" tabIndex={projectsOpen ? undefined : -1} onClick={() => setMobileOpen(false)}>{t("myProjects")}</NavLink>
-              </div>
-            </div>
+            <NavLink to="/" end onClick={() => setMobileOpen(false)}><GridIcon /><span>{t("dashboard")}</span></NavLink>
+            <NavLink to="/projects" className={projectSectionActive ? "active" : ""} onClick={() => setMobileOpen(false)}><ProjectIcon /><span>{t("projects")}</span></NavLink>
             {items.map(([to, label, icon]) => (
               <NavLink key={to} to={to} end={to === "/"} onClick={() => setMobileOpen(false)}>
                 {icon}<span>{label}</span>
@@ -170,7 +157,7 @@ export function Layout() {
           </div>
           <strong className="mobile-section-title">{currentSection}</strong>
           <div className="topbar-actions">
-            <div className="system-status"><span className="status-dot" /><span>Systems nominal</span></div>
+            <PlantStatus />
             <time>{today}</time>
             {canInstall && <button className="install-button" onClick={() => void install()}>Install app</button>}
             <button className="icon-button notification-button" aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`} onClick={() => navigate("/notifications")}>
@@ -192,6 +179,25 @@ export function Layout() {
       {mustChangePassword && <PasswordChange onChanged={() => void refresh()} />}
     </div>
   );
+}
+
+/** Top-bar plant status from the System monitor, so the header never claims "nominal" when devices are down. */
+function PlantStatus() {
+  const [summary, setSummary] = useState<{ total: number; healthy: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const load = () => void api<{ data: { total: number; healthy: number } }>("/api/staff/system-monitor/summary")
+      .then(result => { if (alive) { setSummary(result.data); setFailed(false); } })
+      .catch(() => { if (alive) setFailed(true); });
+    load();
+    const timer = window.setInterval(load, 60_000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, []);
+  if (!summary && !failed) return null;
+  const attention = summary ? summary.total - summary.healthy : 0;
+  const label = !summary ? "Monitor offline" : `${summary.healthy}/${summary.total} healthy`;
+  return <NavLink to="/system-monitor" className={`system-status${!summary ? " is-offline" : attention ? " is-alert" : ""}`}><span className="status-dot" /><span>{label}</span></NavLink>;
 }
 
 function PasswordChange({ onChanged }: { onChanged: () => void }) {

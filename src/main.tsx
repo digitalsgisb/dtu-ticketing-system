@@ -21,9 +21,12 @@ import { BriefingProjectPage, ProgressBriefingPage } from "./pages/Briefing";
 import { PublicShowcaseDetailPage, PublicShowcasePage, ShowcasePage } from "./pages/Showcase";
 import { LinksPage } from "./pages/Links";
 import { ProfilePage } from "./pages/Profile";
-import { IotHealthPage } from "./pages/IotHealth";
+import { SystemMonitorPage } from "./pages/SystemMonitor";
 import "./styles.css";
 import "./pages/wallboard-display.css";
+import "./pages/projects.css";
+import "./pages/dashboard-welcome.css";
+import "./pages/system-monitor.css";
 const MonthlyReviewPage = React.lazy(() => import("./pages/MonthlyReview").then(module => ({ default: module.MonthlyReviewPage })));
 const FactoryMapPage = React.lazy(() => import("./pages/FactoryMap").then(module => ({ default: module.FactoryMapPage })));
 
@@ -60,9 +63,11 @@ function App() {
     <Route path="/login" element={<LoginRoute />} />
     <Route element={<Protected />}><Route element={<Layout />}>
       <Route index element={<DashboardPage />} />
-      <Route path="iot-health" element={<IotHealthPage />} />
+      <Route path="system-monitor" element={<SystemMonitorPage />} />
+      <Route path="iot-health" element={<Navigate to="/system-monitor" replace />} />
       <Route path="factory-map" element={<React.Suspense fallback={<Loading />}><FactoryMapPage /></React.Suspense>} />
-      <Route path="my-projects" element={<ProjectsPage myProjectsOnly />} />
+      <Route path="team-projects" element={<Navigate to="/projects" replace />} />
+      <Route path="my-projects" element={<Navigate to="/projects" replace />} />
       <Route path="projects" element={<ProjectsPage />} />
       <Route path="projects/:id" element={<ProjectDetailPage />} />
       <Route path="links" element={<LinksPage />} />

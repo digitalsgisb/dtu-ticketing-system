@@ -1,0 +1,55 @@
+/* Dashboard welcome: the greeting is the one big typographic moment; "Today" is a quiet status ledger beside it. */
+.welcome {
+  --ease-io: cubic-bezier(.65, 0, .35, 1);
+  position: relative; overflow: hidden; isolation: isolate;
+  display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr); gap: 40px; align-items: end;
+  min-height: 380px; padding: 44px 46px 40px; border: 1px solid rgba(74, 199, 191, .16); border-radius: 28px; color: #fff;
+  background:
+    radial-gradient(circle at 80% 30%, rgba(47, 191, 181, .2), transparent 26rem),
+    radial-gradient(circle at 12% 0%, rgba(36, 122, 146, .3), transparent 24rem),
+    linear-gradient(125deg, #071a2a 0%, #0a2637 55%, #0b3340 100%);
+  box-shadow: 0 34px 90px rgba(6, 27, 42, .2);
+}
+.welcome::before { content: ""; position: absolute; z-index: -1; right: -200px; top: -300px; width: 620px; height: 620px; border: 1px solid rgba(102, 222, 213, .08); border-radius: 50%; box-shadow: 0 0 0 90px rgba(101, 222, 213, .018), 0 0 0 180px rgba(101, 222, 213, .012); }
+.welcome .hero-grid-lines { z-index: -1; }
+
+.welcome-copy { min-width: 0; }
+.welcome-date { display: flex; align-items: center; gap: 10px; margin: 0; color: #8fb3bb; font-size: 14px; }
+.welcome h1 { margin: 22px 0 0; color: #f7fbfc; font-size: clamp(46px, 6.2vw, 88px); font-weight: 650; line-height: .96; letter-spacing: -.055em; overflow-wrap: anywhere; animation: welcome-rise .9s var(--ease-io) both; }
+.welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin-top: 28px; animation: welcome-rise .9s var(--ease-io) .14s both; }
+.welcome-actions .button-hero { transition: filter .3s var(--ease-io), box-shadow .3s var(--ease-io); }
+.welcome-actions .hero-text-link { font-size: 14px; }
+
+.welcome-today { min-width: 0; padding-left: 32px; border-left: 1px solid rgba(255, 255, 255, .1); animation: welcome-rise .9s var(--ease-io) .2s both; }
+.welcome-today h2 { margin: 0 0 10px; color: #7fa5ae; font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.welcome-today ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.welcome-today li + li { border-top: 1px solid rgba(255, 255, 255, .07); }
+.welcome-today a { display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; align-items: baseline; gap: 14px; padding: 11px 4px; color: #e7f3f5; font-size: 15px; line-height: 1.4; border-radius: 8px; transition: background .3s var(--ease-io), padding .3s var(--ease-io); }
+.welcome-today a::after { content: ""; width: 7px; height: 7px; border-top: 1.5px solid #6f97a1; border-right: 1.5px solid #6f97a1; transform: rotate(45deg) translateY(-2px); transition: transform .3s var(--ease-io), border-color .3s var(--ease-io); }
+.welcome-today a:hover { padding-left: 10px; background: rgba(255, 255, 255, .04); }
+.welcome-today a:hover::after { border-color: #fff; transform: rotate(45deg) translate(2px, -4px); }
+.welcome-today a:focus-visible { outline: 2px solid #66d8ce; outline-offset: 2px; }
+.welcome-today strong { color: #f7fbfc; font-size: 28px; font-weight: 650; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.welcome-today a.is-warn strong { color: #f3bd62; }
+.welcome-today a.is-crit strong { color: #ff8f84; }
+.welcome-today em { display: block; margin-top: 2px; color: #9fc0c8; font-size: 13px; font-style: normal; }
+.welcome-today a.is-crit em { color: #ffb4a9; }
+
+.dashboard-page > .dashboard-project-search { margin: 0; }
+
+@keyframes welcome-rise { from { opacity: 0; transform: translateY(14px); } }
+
+@media (max-width: 1180px) {
+  .welcome { grid-template-columns: 1fr; gap: 30px; min-height: 0; padding: 38px; }
+  .welcome-today { padding: 22px 0 0; border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); }
+}
+@media (max-width: 760px) {
+  .welcome { padding: 26px 22px; border-radius: 22px; gap: 24px; }
+  .welcome h1 { margin: 16px 0 12px; font-size: clamp(40px, 12vw, 56px); }
+  .welcome-actions { gap: 16px; margin-top: 22px; }
+  .welcome-today a { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome h1, .welcome-actions, .welcome-today { animation: none; }
+  .welcome-today a, .welcome-today a::after { transition: none; }
+}
