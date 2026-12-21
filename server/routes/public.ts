@@ -322,7 +322,22 @@ publicRouter.get("/showcase/:token/projects/:projectId/image", (req, res) => {
   res.sendFile(path.resolve(paths.uploads, image.stored_name));
 });
 
+type PublicPortfolio = { id: number; name: string; projects: Array<{ id: number; project_no: string; name: string; department_name: string }> };
+
+/** A portfolio QR token and the projects someone scanning it can report against. */
+function portfolioForToken(token: string): PublicPortfolio | null {
+  const group = db.prepare("SELECT id, name FROM project_groups WHERE qr_token = ?").get(token) as { id: number; name: string } | undefined;
+  if (!group) return null;
+  const projects = db.prepare(`SELECT id, project_no, name, department_name FROM projects
+    WHERE group_id = ? AND status != 'cancelled' ORDER BY name COLLATE NOCASE, id`).all(group.id) as PublicPortfolio["projects"];
+  return { ...group, projects };
+}
+
 publicRouter.get("/projects/:token", (req, res) => {
+  const portfolio = portfolioForToken(String(req.params.token));
+  if (portfolio?.projects.length) {
+    return res.json({ portfolio: { name: portfolio.name, projects: portfolio.projects.map(({ id, project_no, name, department_name }) => ({ id, project_no, name, department_name })) } });
+  }
   const project = db.prepare(`
     SELECT id, project_no, name, department_name, status
     FROM projects WHERE qr_token = ? AND status NOT IN ('cancelled')
@@ -333,7 +348,11 @@ publicRouter.get("/projects/:token", (req, res) => {
 
 publicRouter.post("/projects/:token/issues", publicLimiter, upload.array("attachments", 3), async (req, res, next) => {
   try {
-    const project = db.prepare("SELECT id, name, project_no FROM projects WHERE qr_token = ? AND status != 'cancelled'").get(req.params.token) as { id: number; name: string; project_no: string } | undefined;
+    const portfolio = portfolioForToken(String(req.params.token));
+    const project = portfolio
+      ? portfolio.projects.find(item => String(item.id) === String(req.body.projectId ?? ""))
+      : db.prepare("SELECT id, name, project_no FROM projects WHERE qr_token = ? AND status != 'cancelled'").get(req.params.token) as { id: number; name: string; project_no: string } | undefined;
+    if (portfolio && !project) return res.status(400).json({ error: "Choose which project the issue is about" });
     if (!project) return res.status(404).json({ error: "Project not found" });
     if (!(await verifyTurnstile(req.body.turnstileToken, req.ip))) return res.status(400).json({ error: "Human verification failed" });
     const parsed = z.object({

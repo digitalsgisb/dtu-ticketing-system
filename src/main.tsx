@@ -27,6 +27,7 @@ import "./pages/wallboard-display.css";
 import "./pages/projects.css";
 import "./pages/dashboard-welcome.css";
 import "./pages/system-monitor.css";
+import "./pages/project-detail.css";
 const MonthlyReviewPage = React.lazy(() => import("./pages/MonthlyReview").then(module => ({ default: module.MonthlyReviewPage })));
 const FactoryMapPage = React.lazy(() => import("./pages/FactoryMap").then(module => ({ default: module.FactoryMapPage })));
 

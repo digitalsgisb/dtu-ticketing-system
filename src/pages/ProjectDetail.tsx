@@ -1,8 +1,9 @@
 import { flattenProjectGroups, type GroupableProject } from "../projectGroups";
 import { ProjectGroupContext } from "../components/ProjectGroups";
-import { applyGroupOverrides, useGroupEditing } from "../groupEditing";
+import { applyGroupOverrides, notify, useGroupEditing } from "../groupEditing";
+import { OwnerPicker } from "../components/OwnerPicker";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
 import { useAuth } from "../auth";
 import { Badge, Empty, ErrorNotice, Loading, Modal, PageHeader } from "../components/UI";
@@ -11,7 +12,7 @@ import { CompanyLogo } from "../components/CompanyLogo";
 import { compressProgressImage } from "../progressImages";
 import { TaskProgress } from "../components/TaskProgress";
 import { useLiveRefresh } from "../live";
-import { WorkItems } from "../components/WorkItems";
+import { LogIcon, PencilIcon, PlusIcon, QrIcon } from "../components/Icons";
 import { DtuLog } from "../components/DtuLog";
 import { logSummaryLine, type ProjectLog } from "../dtuLog";
 
@@ -60,6 +61,23 @@ function shortUrl(value: string) {
   }
 }
 
+export type ProgressDraft = { status: string; progress: number; currentUpdate: string; nextAction: string; files: File[] };
+export type EditDraft = { form: Record<string, any>; links: ProjectLinkForm[] };
+
+/** Send a progress update; the device's saved draft is cleared only once the server has it. */
+export function sendProgressUpdate(projectId: number, draft: ProgressDraft) {
+  const progress = completeLikeProjectStatuses.has(draft.status) ? 100 : draft.progress;
+  const body = new FormData();
+  body.set("status", draft.status);
+  body.set("progress", String(progress));
+  body.set("currentUpdate", draft.currentUpdate);
+  body.set("nextAction", draft.nextAction);
+  draft.files.forEach(file => body.append("images", file));
+  return api(`/api/staff/projects/${projectId}/progress`, { method: "PATCH", body }).then(result => { localStorage.removeItem(`dtu-progress-draft-${projectId}`); return result; });
+}
+
+const nowStamp = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+
 export function ProjectDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -68,14 +86,22 @@ export function ProjectDetailPage() {
   const { t } = useI18n();
   const [data, setData] = useState<any>(null);
   const [qr, setQr] = useState<any>(null);
-  const [editing, setEditing] = useState(false);
-  const [updatingProgress, setUpdatingProgress] = useState(false);
+  const [editing, setEditing] = useState<EditDraft | true | false>(false);
+  const [updatingProgress, setUpdatingProgress] = useState<File[] | true | false>(false);
+  const [showLog, setShowLog] = useState(false);
+  const [logToday, setLogToday] = useState<{ severity: string | null; open: number } | null>(null);
   const [transitioning, setTransitioning] = useState(false);
   const [selectedImage, setSelectedImage] = useState<any>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [error, setError] = useState("");
-  const load = () => api(`/api/staff/projects/${id}`).then(next => { setData(next); setError(""); }).catch(e => setError(e.message));
+  // While a change is on its way, live refreshes would briefly show the old server copy; hold them until it settles.
+  const pending = useRef(0);
+  const fetchProject = () => api(`/api/staff/projects/${id}`).then(next => { setData(next); setError(""); }).catch(e => setError(e.message));
+  const load = () => pending.current ? Promise.resolve() : fetchProject();
+  const loadLog = () => api<ProjectLog>(`/api/staff/projects/${id}/logs`).then(log => setLogToday({ severity: log.days?.at(-1)?.severity ?? null, open: log.open?.length ?? 0 })).catch(() => undefined);
   useLiveRefresh(load);
+  useLiveRefresh(loadLog);
+  useEffect(() => { void loadLog(); }, [id]);
   useEffect(() => {
     let cancelled = false;
     const changingProject = data !== null;
@@ -107,7 +133,7 @@ export function ProjectDetailPage() {
   }, [data?.project, location.pathname, location.search, navigate, user]);
   if (error && !data) return <ErrorNotice message={error} />;
   if (!data) return <Loading />;
-  const { project, workItems, links = [], updates = [] } = data;
+  const { project, links = [], updates = [] } = data;
   const displayedProgress = completeLikeProjectStatuses.has(project.status) ? 100 : project.progress;
   const canUpdateProgress = project.status !== "cancelled" && Boolean(user);
   const savedNavigation = savedProjectNavigation();
@@ -116,20 +142,73 @@ export function ProjectDetailPage() {
   const previousProject = currentIndex > 0 ? presentationOrder[currentIndex - 1] : null;
   const nextProject = currentIndex >= 0 && currentIndex < presentationOrder.length - 1 ? presentationOrder[currentIndex + 1] : null;
   const goToProject = (projectId: number) => navigate(`/projects/${projectId}`);
+  const inPortfolio = Boolean(project.group_id);
+
+  /** Show the update at once; the server catches up behind it, and a refusal puts everything back. */
+  const publishProgress = (draft: ProgressDraft) => {
+    const before = data;
+    const projectId = project.id;
+    const tempId = -Date.now();
+    const status = draft.status;
+    const progress = completeLikeProjectStatuses.has(status) ? 100 : draft.progress;
+    const localImages = draft.files.map((file, index) => ({ id: `local-${tempId}-${index}`, src: URL.createObjectURL(file), original_name: file.name }));
+    setData((current: any) => ({
+      ...current,
+      project: { ...current.project, status, progress, current_update: draft.currentUpdate.trim(), next_action: draft.nextAction.trim(), progress_updated_at: nowStamp(), progress_updated_by_name: user?.name },
+      updates: [{ id: tempId, pending: true, author_name: user?.name ?? "You", created_at: nowStamp(), status, progress, body: draft.currentUpdate.trim(), next_action: draft.nextAction.trim(), images: localImages }, ...current.updates]
+    }));
+    setUpdatingProgress(false);
+    pending.current++;
+    sendProgressUpdate(projectId, draft)
+      .then(() => {
+        notify("success", `Progress published · ${progress}%`);
+        pending.current--;
+        return fetchProject();
+      })
+      .catch(err => {
+        pending.current--;
+        setData(before);
+        notify("error", `Progress was not published. ${(err as Error).message}`, { label: "Try again", run: () => setUpdatingProgress(draft.files.length ? draft.files : true) });
+      })
+      .finally(() => localImages.forEach(image => URL.revokeObjectURL(image.src)));
+  };
+
+  const saveProject = (draft: EditDraft) => {
+    const before = data;
+    const { form } = draft;
+    const owners = (form.ownerIds as number[]).flatMap(ownerId => users.filter(item => item.id === ownerId));
+    const filledLinks = draft.links.filter(link => link.title.trim() && link.url.trim());
+    setData((current: any) => ({
+      ...current,
+      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, owner_id: owners[0]?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners: owners.map(item => ({ id: item.id, name: item.name })), status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
+      links: filledLinks.map((link, index) => ({ id: `local-${index}`, ...link }))
+    }));
+    setEditing(false);
+    pending.current++;
+    api(`/api/staff/projects/${project.id}`, json("PATCH", { ...form, ownerIds: form.ownerIds, dueDate: form.dueDate || null, progress: Number(form.progress), links: draft.links }))
+      .then(() => { notify("success", `${form.name} saved`); pending.current--; return fetchProject(); })
+      .catch(err => {
+        pending.current--;
+        setData(before);
+        notify("error", `Changes were not saved. ${(err as Error).message}`, { label: "Edit again", run: () => setEditing(draft) });
+      });
+  };
 
   return <>
-    <div className="project-detail-back-row"><button type="button" className="briefing-back-link" onClick={() => navigate(savedNavigation.returnTo)}>← Project portfolio</button></div>
+    <div className="project-detail-back-row"><button type="button" className="briefing-back-link" onClick={() => navigate(savedNavigation.returnTo)}>← Projects</button></div>
     <nav className="briefing-presentation-nav project-presentation-nav" aria-label="Project navigation">
       <button type="button" disabled={transitioning || !previousProject} onClick={() => previousProject && goToProject(previousProject.id)}><span>← Previous</span><small>{previousProject?.project_no || "Start of list"}</small></button>
       <label><span>Viewing project <strong>{currentIndex + 1} of {presentationOrder.length}</strong></span><select disabled={transitioning} value={project.id} onChange={event => goToProject(Number(event.target.value))}>{presentationOrder.map(item => <option value={item.id} key={item.id}>{item.project_no} · {item.name}</option>)}</select></label>
       <button type="button" disabled={transitioning || !nextProject} onClick={() => nextProject && goToProject(nextProject.id)}><span>Next →</span><small>{nextProject?.project_no || "End of list"}</small></button>
     </nav>
     <div className={`project-detail-stage${transitioning ? " is-switching" : ""}`} key={project.id} aria-busy={transitioning}>
-    <PageHeader eyebrow={project.project_no} title={project.name} description={project.description || "No description has been added."} actions={<>
-      <button className="button button-secondary" onClick={() => void api(`/api/staff/projects/${id}/qr`).then(setQr)}>QR label</button>
-      {canUpdateProgress && <button className="button button-primary" onClick={() => setUpdatingProgress(true)}>Quick update</button>}
-      {user?.role !== "member" && <button className="button button-secondary" onClick={() => setEditing(true)}>Edit project</button>}
-    </>} />
+    <PageHeader eyebrow={project.project_no} title={project.name} description={project.description || "No description has been added."} actions={<div className="project-tools">
+      <button type="button" className="project-tool" onClick={() => setShowLog(true)} aria-label="DTU log" title="DTU log">
+        <LogIcon />{logToday?.severity && <i className={`dtu-dot is-${logToday.severity}`} aria-hidden="true" />}{logToday && logToday.open > 0 && <b>{logToday.open}</b>}
+      </button>
+      <button type="button" className="project-tool" onClick={() => void api(`/api/staff/projects/${id}/qr`).then(setQr).catch(err => notify("error", `QR label could not be made. ${(err as Error).message}`))} aria-label={inPortfolio ? "Portfolio QR label" : "QR label"} title={inPortfolio ? `QR label for ${project.group_name}` : "QR label"}><QrIcon /></button>
+      {user?.role !== "member" && <button type="button" className="project-tool" onClick={() => setEditing(true)} aria-label="Edit project" title="Edit project"><PencilIcon /></button>}
+    </div>} />
     <ProjectGroupContext project={project} members={data.groupProjects} />
     <div className={`project-overview${project.latest_image_id ? " has-photo" : ""}`}>
     {project.latest_image_id ? <figure className="project-detail-cover">
@@ -141,43 +220,42 @@ export function ProjectDetailPage() {
       <div className="detail-status"><Badge value={project.status} /><Badge value={project.priority} kind="priority" /></div>
       <div className="detail-facts">
         <div><small>{t("department")}</small><strong>{project.department_name}</strong></div>
-        <div><small>{t("owner")}</small><strong>{project.owner_name || "Unassigned"}</strong></div>
+        <div><small>{(project.owners?.length ?? 0) > 1 ? "Owners" : t("owner")}</small><strong>{project.owner_name || "Unassigned"}</strong></div>
         <div><small>{t("dueDate")}</small><strong>{formatDate(project.due_date)}</strong></div>
-        <div><small>{t("progress")}</small><strong>{displayedProgress}%</strong></div>
         <div><small>Project tasks</small><TaskProgress project={project} compact /></div>
       </div>
-      <div className="hero-progress"><i style={{ width: `${displayedProgress}%` }} /></div>
     </section>
     </div>
-    {canUpdateProgress && <button type="button" className="mobile-progress-action" onClick={() => setUpdatingProgress(true)}><span><small>Project progress</small><strong>{displayedProgress}%</strong></span><b>Update now <i>→</i></b></button>}
-    <SystemLinks links={links} project={project} canEditGroup={user?.role === "admin" || user?.role === "lead"} />
-    <DtuLog projectId={project.id} canLog={canUpdateProgress} user={user} />
+    {canUpdateProgress
+      ? <button type="button" className="progress-cta" onClick={() => setUpdatingProgress(true)}>
+        <span className="progress-cta-value"><strong>{displayedProgress}<small>%</small></strong><span className="progress-cta-bar"><i style={{ width: `${displayedProgress}%` }} /></span></span>
+        <span className="progress-cta-label"><PlusIcon />Update progress</span>
+      </button>
+      : <div className="progress-cta is-static"><span className="progress-cta-value"><strong>{displayedProgress}<small>%</small></strong><span className="progress-cta-bar"><i style={{ width: `${displayedProgress}%` }} /></span></span></div>}
     <section className="project-update-panel">
       <div className="project-update-heading">
-        <div><span className="eyebrow">Team update</span><h2>Current progress</h2></div>
+        <div><h2>Latest update</h2></div>
         {project.progress_updated_at && <time>{formatDate(project.progress_updated_at, true)}</time>}
       </div>
       {project.current_update
-        ? <><div className="project-update-content"><div><strong>What changed</strong><p>{project.current_update}</p></div><div><strong>Next planned action</strong><p className={!project.next_action ? "project-update-empty" : ""}>{project.next_action || "No next action was recorded for this update."}</p></div></div><small>Updated by {project.progress_updated_by_name || project.owner_name || "project owner"}</small></>
-        : <p className="project-update-empty">No progress note yet. A team member can add the first delivery update here.</p>}
+        ? <><div className="project-update-content"><div><strong>What changed</strong><p>{project.current_update}</p></div><div><strong>Next</strong><p className={!project.next_action ? "project-update-empty" : ""}>{project.next_action || "—"}</p></div></div><small>{project.progress_updated_by_name || project.owner_name || "Project owner"}</small></>
+        : <p className="project-update-empty">No update yet.</p>}
     </section>
+    <SystemLinks links={links} project={project} canEditGroup={user?.role === "admin" || user?.role === "lead"} />
     <section className="panel">
-      <div className="panel-heading"><div><span className="eyebrow">Progress evidence</span><h2>Progress history</h2></div><b>{updates.length} updates</b></div>
-      {updates.length ? <div className="briefing-timeline">{updates.map((update: any) => <article key={update.id}>
+      <div className="panel-heading"><div><h2>History</h2></div><b>{updates.length}</b></div>
+      {updates.length ? <div className="briefing-timeline">{updates.map((update: any) => <article key={update.id} className={update.pending ? "is-pending" : undefined} aria-busy={update.pending || undefined}>
         <div className="briefing-timeline-marker"><i /></div>
-        <div><header><div><strong>{update.author_name}</strong><span>{formatDate(update.created_at, true)}</span></div><div><Badge value={update.status} /><b>{update.progress}%</b></div></header><p>{update.body}</p>
-          {update.next_action && <div className="update-next-action"><strong>Next planned action</strong><p>{update.next_action}</p></div>}
-          {update.images.length > 0 && <div className="briefing-inline-gallery">{update.images.map((image: any) => <button key={image.id} onClick={() => setSelectedImage({ ...image, update })}><img src={`/api/staff/projects/progress-images/${image.id}`} alt={image.original_name} /></button>)}</div>}
+        <div><header><div><strong>{update.author_name}</strong><span>{update.pending ? "Publishing…" : formatDate(update.created_at, true)}</span></div><div><Badge value={update.status} /><b>{update.progress}%</b></div></header><p>{update.body}</p>
+          {update.next_action && <div className="update-next-action"><strong>Next</strong><p>{update.next_action}</p></div>}
+          {update.images.length > 0 && <div className="briefing-inline-gallery">{update.images.map((image: any) => <button key={image.id} disabled={update.pending} onClick={() => setSelectedImage({ ...image, update })}><img src={image.src ?? `/api/staff/projects/progress-images/${image.id}`} alt={image.original_name} /></button>)}</div>}
         </div>
-      </article>)}</div> : <Empty title="No progress history yet" body={canUpdateProgress ? "Publish the first project progress update with supporting photos." : "No progress updates have been published for this project."} />}
-    </section>
-    <section className="panel">
-      <div className="panel-heading"><div><span className="eyebrow">Delivery & support</span><h2>Project work</h2></div><Link className="button button-secondary" to={`/tickets?projectId=${project.id}`}>Open full queue</Link></div>
-      {workItems.length ? <WorkItems items={workItems} user={user} /> : <Empty body="Create the first task or issue for this project." />}
+      </article>)}</div> : <Empty title="No updates yet" body={canUpdateProgress ? "Use Update progress to post the first one." : undefined} />}
     </section>
     </div>
-    {editing && <EditProject project={project} users={users} links={links} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void load(); }} />}
-    {updatingProgress && <ProgressUpdate project={project} onClose={() => setUpdatingProgress(false)} onSaved={() => { setUpdatingProgress(false); void load(); }} />}
+    {editing && <EditProject project={project} users={users} links={links} draft={editing === true ? undefined : editing} onClose={() => setEditing(false)} onSave={saveProject} />}
+    {updatingProgress && <ProgressUpdate project={project} initialFiles={updatingProgress === true ? undefined : updatingProgress} onClose={() => setUpdatingProgress(false)} onPublish={publishProgress} />}
+    {showLog && <Modal title="DTU log" onClose={() => { setShowLog(false); void loadLog(); }} wide><DtuLog projectId={project.id} canLog={canUpdateProgress} user={user} embedded /></Modal>}
     {selectedImage && <Modal title={selectedImage.original_name} onClose={() => setSelectedImage(null)} wide><div className="briefing-lightbox"><img src={`/api/staff/projects/progress-images/${selectedImage.id}`} alt={selectedImage.original_name} /><p>{selectedImage.update?.body}</p><small>{selectedImage.update ? `${selectedImage.update.author_name} - ${formatDate(selectedImage.update.created_at, true)}` : formatDate(selectedImage.created_at, true)}</small></div></Modal>}
     {qr && <QrModal qr={qr} onClose={() => setQr(null)} />}
   </>;
@@ -212,7 +290,7 @@ function SystemLinks({ links, project: loaded, canEditGroup }: { links: any[]; p
   </section>;
 }
 
-export function ProgressUpdate({ project, onClose, onSaved }: { project: any; onClose: () => void; onSaved: () => void }) {
+export function ProgressUpdate({ project, initialFiles, onClose, onPublish }: { project: any; initialFiles?: File[]; onClose: () => void; onPublish: (draft: ProgressDraft) => void }) {
   const { t } = useI18n();
   const draftKey = `dtu-progress-draft-${project.id}`;
   const [form, setForm] = useState(() => {
@@ -223,14 +301,15 @@ export function ProgressUpdate({ project, onClose, onSaved }: { project: any; on
         : { status: project.status, progress: project.progress, currentUpdate: "", nextAction: "" };
     } catch { return { status: project.status, progress: project.progress, currentUpdate: "", nextAction: "" }; }
   });
-  const [files, setFiles] = useState<File[]>([]);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>(() => initialFiles ?? []);
+  const [previews, setPreviews] = useState<string[]>(() => (initialFiles ?? []).map(file => URL.createObjectURL(file)));
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
   const [logSince, setLogSince] = useState<ProjectLog["sinceLastUpdate"] | null>(null);
   const [usedHints, setUsedHints] = useState<string[]>([]);
   const updateRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews]);
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
+  useEffect(() => () => previewsRef.current.forEach(URL.revokeObjectURL), []);
   useEffect(() => {
     let cancelled = false;
     void api<ProjectLog>(`/api/staff/projects/${project.id}/logs`).then(log => { if (!cancelled) setLogSince(log.sinceLastUpdate); }).catch(() => undefined);
@@ -272,7 +351,7 @@ ${text}` : text).slice(0, 1000) }));
     setFiles(current => current.filter((_, itemIndex) => itemIndex !== index));
     setPreviews(current => current.filter((_, itemIndex) => itemIndex !== index));
   };
-  const canPublish = !saving && form.currentUpdate.trim().length >= 3;
+  const canPublish = form.currentUpdate.trim().length >= 3;
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && canPublish) {
       event.preventDefault();
@@ -282,24 +361,10 @@ ${text}` : text).slice(0, 1000) }));
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (!canPublish) return;
-    setError("");
-    setSaving(true);
-    const body = new FormData();
-    body.set("status", form.status);
-    body.set("progress", String(form.progress));
-    body.set("currentUpdate", form.currentUpdate);
-    body.set("nextAction", form.nextAction);
-    files.forEach(file => body.append("images", file));
-    try {
-      await api(`/api/staff/projects/${project.id}/progress`, { method: "PATCH", body });
-      localStorage.removeItem(draftKey);
-      onSaved();
-    } catch (err) {
-      setError((err as Error).message);
-      setSaving(false);
-    }
+    // The draft stays saved on this device until the server confirms, so a refused update can be retried as typed.
+    onPublish({ ...form, files });
   };
-  return <Modal title="Quick progress update" onClose={onClose}>
+  return <Modal title="Update progress" onClose={onClose}>
     <form className="form-stack progress-update-form" onSubmit={save} onKeyDown={onKeyDown}>
       <ErrorNotice message={error} />
       <div className="progress-update-summary"><span className="mono">{project.project_no}</span><strong>{project.name}</strong><small>Your draft is saved on this device until you publish it.</small></div>
@@ -343,41 +408,31 @@ ${text}` : text).slice(0, 1000) }));
         <small>Large photos are compressed before upload.</small>
       </section>
       {previews.length > 0 && <div className="briefing-upload-previews progress-photo-previews">{previews.map((preview, index) => <figure key={preview}><img src={preview} alt={`Selected progress ${index + 1}`} /><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => removeFile(index)}>×</button></figure>)}</div>}
-      <div className="form-actions progress-update-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary" disabled={!canPublish}>{saving ? "Publishing..." : "Publish update"}</button>
+      <div className="form-actions progress-update-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary" disabled={!canPublish}>Publish update</button>
         <small>{files.length ? `${files.length} photo${files.length === 1 ? "" : "s"} ready` : `${form.progress}% · ${projectStatusOptions.find(([value]) => value === form.status)?.[1]}`}</small>
       </div>
     </form>
   </Modal>;
 }
 
-function EditProject({ project, users, links: projectLinks, onClose, onSaved }: { project: any; users: any[]; links: any[]; onClose: () => void; onSaved: () => void }) {
+function EditProject({ project, users, links: projectLinks, draft, onClose, onSave }: { project: any; users: any[]; links: any[]; draft?: EditDraft; onClose: () => void; onSave: (draft: EditDraft) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ name: project.name, description: project.description, departmentName: project.department_name, ownerId: project.owner_id ? String(project.owner_id) : "", status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
-  const [links, setLinks] = useState<ProjectLinkForm[]>(projectLinkSlots(projectLinks));
+  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentName: project.department_name, ownerIds: project.owners?.length ? project.owners.map((owner: any) => owner.id) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
+  const [links, setLinks] = useState<ProjectLinkForm[]>(() => draft?.links ?? projectLinkSlots(projectLinks));
   const [error, setError] = useState("");
-  const ownerOptions = users.filter(u => u.active || String(u.id) === form.ownerId);
   const updateLink = (index: number, patch: Partial<ProjectLinkForm>) => {
     setLinks(current => current.map((link, itemIndex) => itemIndex === index ? { ...link, ...patch } : link));
   };
-  const save = async (e: FormEvent) => {
+  const save = (e: FormEvent) => {
     e.preventDefault();
-    try {
-      await api(`/api/staff/projects/${project.id}`, json("PATCH", {
-        ...form,
-        ownerId: form.ownerId ? Number(form.ownerId) : null,
-        dueDate: form.dueDate || null,
-        progress: Number(form.progress),
-        links
-      }));
-      onSaved();
-    }
-    catch (err) { setError((err as Error).message); }
+    if (String(form.name).trim().length < 3) return setError("Give the project a name of at least 3 characters.");
+    onSave({ form, links });
   };
   return <Modal title="Edit project" onClose={onClose}><form className="form-stack" onSubmit={save}><ErrorNotice message={error} />
     <label>{t("title")}<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
     <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
     <div className="form-grid">
-      <label>{t("owner")}<select value={form.ownerId} onChange={e => setForm({ ...form, ownerId: e.target.value })}><option value="">Unassigned</option>{ownerOptions.map(u => <option value={u.id} key={u.id}>{u.name}</option>)}</select></label>
+      <OwnerPicker users={users} value={form.ownerIds} onChange={ownerIds => setForm({ ...form, ownerIds })} />
       <label>{t("status")}<select value={form.status} onChange={e => {
         const status = e.target.value;
         setForm({ ...form, status, progress: completeLikeProjectStatuses.has(status) ? 100 : form.progress });
@@ -397,10 +452,12 @@ function EditProject({ project, users, links: projectLinks, onClose, onSaved }: 
   </form></Modal>;
 }
 
-function QrModal({ qr, onClose }: { qr: any; onClose: () => void }) {
+export function QrModal({ qr, onClose }: { qr: any; onClose: () => void }) {
   const print = () => window.print();
-  return <Modal title="Printable project QR label" onClose={onClose}>
-    <div className="qr-label" id="qr-label"><div className="qr-company"><CompanyLogo /><span>Digital Transformation Unit</span></div><img className="qr-code" src={qr.dataUrl} alt="Project issue reporting QR code" /><h2>{qr.project.name}</h2><strong>{qr.project.project_no}</strong><p>Report an issue</p><small>{qr.url}</small></div>
+  const portfolio = qr.kind === "portfolio" ? qr.portfolio : null;
+  return <Modal title={portfolio ? "Portfolio QR label" : "Project QR label"} onClose={onClose}>
+    {portfolio && <p className="qr-shared-note">One label for all {portfolio.project_count} projects in {portfolio.name}. People pick the system when they report.</p>}
+    <div className="qr-label" id="qr-label"><div className="qr-company"><CompanyLogo /><span>Digital Transformation Unit</span></div><img className="qr-code" src={qr.dataUrl} alt={portfolio ? "Portfolio issue reporting QR code" : "Project issue reporting QR code"} /><h2>{portfolio ? portfolio.name : qr.project.name}</h2><strong>{portfolio ? `${portfolio.project_count} ${portfolio.project_count === 1 ? "system" : "systems"}` : qr.project.project_no}</strong><p>Report an issue</p><small>{qr.url}</small></div>
     <div className="form-actions"><button className="button button-secondary" onClick={onClose}>Close</button><button className="button button-primary" onClick={print}>Print label</button></div>
   </Modal>;
 }

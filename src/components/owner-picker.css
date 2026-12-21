@@ -1,0 +1,11 @@
+.owner-picker { min-width: 0; margin: 0; padding: 0; border: 0; grid-column: 1 / -1; }
+.owner-picker legend { margin-bottom: 7px; padding: 0; color: #5d7484; font-size: 12px; font-weight: 700; }
+.owner-picker-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 44px; padding: 5px; border: 1px solid var(--line, #d9e4e8); border-radius: 12px; background: #fff; }
+.owner-picker-row:focus-within { border-color: #2a9a99; box-shadow: 0 0 0 3px rgba(42, 154, 153, .14); }
+.owner-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 4px 5px 11px; border-radius: 999px; color: #0f4f4c; background: #e6f5f2; font-size: 13px; font-weight: 650; }
+.owner-chip small { padding: 1px 6px; border-radius: 6px; color: #fff; background: #12857b; font-size: 10px; font-weight: 700; }
+.owner-chip button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; color: #3f6f6c; background: transparent; font-size: 16px; line-height: 1; cursor: pointer; }
+.owner-chip button:hover { color: #9b2c25; background: rgba(155, 44, 37, .1); }
+.owner-picker-row select { flex: 1 1 140px; min-width: 120px; min-height: 32px; border: 0; background-color: transparent; box-shadow: none; color: #1f6f6c; font-weight: 650; }
+.owner-picker-row select:focus { outline: 0; box-shadow: none; }
+.owner-picker-empty { padding: 0 8px; color: #7a8e98; font-size: 13px; }

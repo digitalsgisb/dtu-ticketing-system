@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { ownerNamesSql } from "./projectOwners.js";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db.js";
@@ -21,7 +23,7 @@ monthlyReviewRouter.get("/", (req, res) => {
   const bounds = { start, end };
   const projects = db.prepare(`
     SELECT p.id, p.project_no, p.name, p.description, p.department_name, p.reporting_category, p.group_id,
-      p.due_date, owner.name AS owner_name, p.created_at,
+      p.due_date, ${ownerNamesSql("owner")} AS owner_name, p.created_at,
       u.status, u.progress, u.body AS current_update, u.next_action, u.created_at AS snapshot_at,
       b.progress AS baseline_progress,
       (SELECT COUNT(*) FROM project_updates m WHERE m.project_id = p.id
@@ -38,9 +40,9 @@ monthlyReviewRouter.get("/", (req, res) => {
     WHERE p.created_at < datetime(@end, '-8 hours')
     ORDER BY month_updates DESC, p.name
   `).all(bounds);
-  const plans = db.prepare(`SELECT p.*, owner.name AS owner_name FROM projects p
+  const plans = db.prepare(`SELECT p.*, ${ownerNamesSql("owner")} AS owner_name FROM projects p
     LEFT JOIN users owner ON owner.id = p.owner_id WHERE p.status = 'planned' ORDER BY p.start_date, p.name`).all();
-  const currentProjects = db.prepare(`SELECT p.*, owner.name AS owner_name FROM projects p
+  const currentProjects = db.prepare(`SELECT p.*, ${ownerNamesSql("owner")} AS owner_name FROM projects p
     LEFT JOIN users owner ON owner.id = p.owner_id
     WHERE p.status IN ('in_progress', 'on_hold', 'complete_monitoring')
     ORDER BY CASE p.status WHEN 'on_hold' THEN 0 WHEN 'in_progress' THEN 1 ELSE 2 END, p.name`).all();
@@ -55,7 +57,7 @@ monthlyReviewRouter.get("/", (req, res) => {
     FROM project_update_images i JOIN project_updates u ON u.id = i.project_update_id
   ) WHERE position <= 4 ORDER BY created_at DESC, id DESC`).all() as { id: number; project_id: number }[];
   const links = db.prepare("SELECT id, project_id, title, url FROM project_links ORDER BY sort_order, id").all() as { project_id: number }[];
-  const portfolio = (db.prepare(`SELECT p.*, owner.name AS owner_name FROM projects p
+  const portfolio = (db.prepare(`SELECT p.*, ${ownerNamesSql("owner")} AS owner_name FROM projects p
     LEFT JOIN users owner ON owner.id = p.owner_id ORDER BY p.name COLLATE NOCASE, p.id`).all() as { id: number; group_id: number | null }[])
     .map(project => ({ ...project, links: links.filter(link => link.project_id === project.id), photos: photos.filter(photo => photo.project_id === project.id) }));
   const groupRows = db.prepare("SELECT id, name, summary FROM project_groups ORDER BY name COLLATE NOCASE, id").all() as { id: number }[];
@@ -91,7 +93,7 @@ function saveGroup(req: AuthenticatedRequest, res: import("express").Response, i
     return res.status(409).json({ error: "A selected project already belongs to another group. Remove it from that group first." });
   }
   const groupId = db.transaction(() => {
-    const resultId = id ?? Number(db.prepare("INSERT INTO project_groups(name, summary) VALUES (?, ?)").run(name, summary).lastInsertRowid);
+    const resultId = id ?? Number(db.prepare("INSERT INTO project_groups(name, summary, qr_token) VALUES (?, ?, ?)").run(name, summary, crypto.randomBytes(18).toString("base64url")).lastInsertRowid);
     if (id !== undefined) {
       db.prepare("UPDATE project_groups SET name = ?, summary = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(name, summary, id);
       db.prepare("UPDATE projects SET group_id = NULL WHERE group_id = ?").run(id);

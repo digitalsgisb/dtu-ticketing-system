@@ -45,10 +45,16 @@ function TurnstileField() {
 export function PublicIssuePage() {
   const { token } = useParams();
   const [project, setProject] = useState<any>(null);
+  const [portfolio, setPortfolio] = useState<{ name: string; projects: any[] } | null>(null);
+  const [chosen, setChosen] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  const load = () => api(`/api/public/projects/${token}`).then((d: any) => setProject(d.project)).catch(e => setError(e.message));
+  const load = () => api(`/api/public/projects/${token}`).then((d: any) => {
+    setPortfolio(d.portfolio ?? null);
+    setProject(d.project ?? (d.portfolio ? { portfolio: true } : null));
+    if (d.portfolio?.projects?.length === 1) setChosen(String(d.portfolio.projects[0].id));
+  }).catch(e => setError(e.message));
   useEffect(() => { void load(); }, [token]);
   useLiveRefresh(load, "/api/public/live");
   const submit = async (e: FormEvent<HTMLFormElement>) => {
@@ -61,8 +67,17 @@ export function PublicIssuePage() {
     <section className="public-intro"><span className="eyebrow">Project support</span><h1>Tell us what went wrong.</h1><p>Your report goes directly to the DTU work queue. Add enough detail for us to investigate quickly.</p></section>
     <section className="public-card">
       {error && !project ? <ErrorNotice message={error} /> : !project ? <Loading /> : <>
-        <div className="project-context"><span>{project.project_no}</span><strong>{project.name}</strong><small>{project.department_name}</small></div>
+        {portfolio
+          ? <div className="project-context"><span>Portfolio</span><strong>{portfolio.name}</strong><small>{portfolio.projects.length} {portfolio.projects.length === 1 ? "system" : "systems"}</small></div>
+          : <div className="project-context"><span>{project.project_no}</span><strong>{project.name}</strong><small>{project.department_name}</small></div>}
         <form className="form-stack" onSubmit={submit}><ErrorNotice message={error} />
+          {portfolio && <fieldset className="public-project-picker">
+            <legend>Which system is it about?</legend>
+            <div>{portfolio.projects.map(item => <label key={item.id} className={chosen === String(item.id) ? "is-chosen" : ""}>
+              <input type="radio" name="projectId" value={item.id} required checked={chosen === String(item.id)} onChange={() => setChosen(String(item.id))} />
+              <strong>{item.name}</strong><small>{item.department_name}</small>
+            </label>)}</div>
+          </fieldset>}
           <div className="form-grid">
             <label>Your name<input name="reporterName" required minLength={2} /></label>
             <label>Department<select name="department" defaultValue="" required><option value="" disabled>Select department</option><option value="Production">Production</option><option value="Quality">Quality</option><option value="Logistic">Logistic</option><option value="Others">Others</option></select></label>

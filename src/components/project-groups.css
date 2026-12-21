@@ -136,14 +136,9 @@
 .pg-card .pg-system-primary { width: 100%; }
 .pg-card.is-saving::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); transform: translateX(-100%); animation: pg-sheen 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
 
-/* Card ⇄ full-width morph: only during our own transition, all on one ease-in-out curve.
-   The outgoing snapshot clears quickly so the two states never ghost over each other. */
-:root.pg-morph::view-transition-group(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
-:root.pg-morph::view-transition-image-pair(*) { isolation: auto; }
-:root.pg-morph::view-transition-old(*), :root.pg-morph::view-transition-new(*) { height: 100%; object-fit: cover; object-position: top; mix-blend-mode: normal; }
-:root.pg-morph::view-transition-old(*) { animation: pg-vt-out .12s cubic-bezier(.65, 0, .35, 1) both; }
-:root.pg-morph::view-transition-new(*) { animation: pg-vt-in .16s cubic-bezier(.65, 0, .35, 1) .05s both; }
-:root.pg-morph::view-transition-old(root), :root.pg-morph::view-transition-new(root) { animation: none; }
-@keyframes pg-vt-out { to { opacity: 0; } }
-@keyframes pg-vt-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pg-card.is-saving::after { animation: none; transform: none; opacity: .5; } }
+
+/* Opening a portfolio in place: one short fade, no layout morph. */
+.pg-group.is-opening { animation: pg-open .14s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes pg-open { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .pg-group.is-opening { animation: none; } }

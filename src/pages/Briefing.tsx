@@ -5,6 +5,7 @@ import { ArrowIcon, CheckIcon, ClockIcon, PlusIcon, ProjectIcon } from "../compo
 import { Badge, Empty, ErrorNotice, Loading, Modal, PageHeader, StatCard } from "../components/UI";
 import { compressProgressImage } from "../progressImages";
 import { useLiveRefresh } from "../live";
+import { notify } from "../groupEditing";
 import { AssigneePicker } from "../components/AssigneePicker";
 import { TaskProgress } from "../components/TaskProgress";
 
@@ -264,7 +265,15 @@ export function BriefingProjectPage() {
       </aside>
     </div>
     </div>
-    {showUpdate && <BriefingUpdateModal project={project} onClose={() => setShowUpdate(false)} onSaved={() => { setShowUpdate(false); void load(); }} />}
+    {showUpdate && <BriefingUpdateModal project={project} onClose={() => setShowUpdate(false)} onPublish={(form, body) => {
+      // Shown as the management position at once; put back if the server refuses it.
+      const before = data;
+      setShowUpdate(false);
+      setData((current: any) => ({ ...current, project: { ...current.project, status: form.status, progress: completeLikeProjectStatuses.has(form.status) ? 100 : form.progress, current_update: form.currentUpdate.trim(), next_action: form.nextAction.trim() } }));
+      api(`/api/staff/briefing/projects/${project.id}/updates`, { method: "POST", body })
+        .then(() => { notify("success", "Progress published"); return load(); })
+        .catch(err => { setData(before); notify("error", `Progress was not published. ${(err as Error).message}`, { label: "Try again", run: () => setShowUpdate(true) }); });
+    }} />}
     {showWorkItem && <BriefingWorkItemModal project={project} users={users} onClose={() => setShowWorkItem(false)} onSaved={() => { setShowWorkItem(false); void load(); }} />}
     {selectedImage && <Modal title={selectedImage.original_name} onClose={() => setSelectedImage(null)} wide><div className="briefing-lightbox"><img src={`/api/staff/briefing/images/${selectedImage.id}`} alt={selectedImage.original_name} /><p>{selectedImage.update?.body}</p><small>{selectedImage.update ? `${selectedImage.update.author_name} · ${formatDate(selectedImage.update.created_at, true)}` : formatDate(selectedImage.created_at, true)}</small></div></Modal>}
   </>;
@@ -317,7 +326,8 @@ function BriefingSystemLinks({ links }: { links: any[] }) {
   </section>;
 }
 
-function BriefingUpdateModal({ project, onClose, onSaved }: { project: any; onClose: () => void; onSaved: () => void }) {
+type BriefingForm = { status: string; progress: number; currentUpdate: string; nextAction: string };
+function BriefingUpdateModal({ project, onClose, onPublish }: { project: any; onClose: () => void; onPublish: (form: BriefingForm, body: FormData) => void }) {
   const [form, setForm] = useState({ status: project.status, progress: project.progress, currentUpdate: "", nextAction: "" });
   const [files, setFiles] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
@@ -336,23 +346,15 @@ function BriefingUpdateModal({ project, onClose, onSaved }: { project: any; onCl
       setError((err as Error).message);
     }
   };
-  const save = async (event: FormEvent) => {
+  const save = (event: FormEvent) => {
     event.preventDefault();
-    setSaving(true);
-    setError("");
     const body = new FormData();
     body.set("status", form.status);
     body.set("progress", String(form.progress));
     body.set("currentUpdate", form.currentUpdate);
     body.set("nextAction", form.nextAction);
     files.forEach(file => body.append("images", file));
-    try {
-      await api(`/api/staff/briefing/projects/${project.id}/updates`, { method: "POST", body });
-      onSaved();
-    } catch (err) {
-      setError((err as Error).message);
-      setSaving(false);
-    }
+    onPublish(form, body);
   };
   return <Modal title="Publish progress update" onClose={onClose} wide><form className="form-stack" onSubmit={save}>
     <ErrorNotice message={error} />

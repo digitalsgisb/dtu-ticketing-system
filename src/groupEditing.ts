@@ -12,7 +12,7 @@ import type { GroupableProject, GroupDefinition, GroupLink } from "./projectGrou
  */
 export type GroupDraft = { id?: number; name: string; summary: string; links: GroupLink[]; project_ids: number[] };
 type Override = { draft: GroupDraft | null; state: "saving" | "confirming" };
-type Toast = { id: number; tone: "progress" | "success" | "error"; message: string; retry?: { groupId: number | null; draft: GroupDraft } };
+type Toast = { id: number; tone: "progress" | "success" | "error"; message: string; retry?: { groupId: number | null; draft: GroupDraft }; action?: { label: string; run: () => void } };
 type Editor = { groupId: number | null; draft?: GroupDraft; closing?: boolean };
 type State = { overrides: ReadonlyMap<number, Override>; editor: Editor | null; toast: Toast | null };
 
@@ -39,6 +39,10 @@ function showToast(toast: Omit<Toast, "id">, hideAfter?: number) {
   if (hideAfter) toastTimer = setTimeout(() => { if (state.toast?.id === id) setState({ toast: null }); }, hideAfter);
 }
 
+/** The app-wide status toast, shared by every optimistic change (not only groups). */
+export function notify(tone: Toast["tone"], message: string, action?: Toast["action"]) {
+  showToast({ tone, message, action }, tone === "error" ? undefined : tone === "success" ? 2600 : undefined);
+}
 export function useGroupEditing() { return useSyncExternalStore(subscribe, () => state, () => state); }
 /** Clear editor, toast, and pending edits (used between tests). */
 export function resetGroupEditing() { clearTimeout(toastTimer); setState({ overrides: new Map(), editor: null, toast: null }); }

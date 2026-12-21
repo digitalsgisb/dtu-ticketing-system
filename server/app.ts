@@ -1,4 +1,5 @@
 import path from "node:path";
+import { ownerNamesSql } from "./projectOwners.js";
 import fs from "node:fs";
 import express, { type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
@@ -80,7 +81,7 @@ app.get("/api/wallboard", blockStaffOnPublicHost, (_req, res) => {
   };
   const projects = withTaskProgress(db.prepare(`
     SELECT p.id, p.project_no, p.name, p.status, p.priority, p.progress, p.due_date,
-      p.current_update, p.progress_updated_at, u.name AS owner_name,
+      p.current_update, p.progress_updated_at, ${ownerNamesSql("u")} AS owner_name,
       (SELECT pui.id FROM project_update_images pui
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id

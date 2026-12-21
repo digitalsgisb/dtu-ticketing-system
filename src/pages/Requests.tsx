@@ -6,7 +6,8 @@ import { Badge, Empty, ErrorNotice, Loading, Modal, PageHeader } from "../compon
 import { useI18n } from "../i18n";
 import { useLiveRefresh } from "../live";
 import { compressProgressImage } from "../progressImages";
-import { ProgressUpdate } from "./ProjectDetail";
+import { ProgressUpdate, sendProgressUpdate } from "./ProjectDetail";
+import { notify } from "../groupEditing";
 
 const projectCategories = ["AI", "IoT", "Software", "Automation", "Infrastructure", "Other"];
 const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
@@ -262,7 +263,12 @@ export function RequestDetailPage() {
         <div className="form-actions"><button type="button" className="button button-secondary" disabled={emailSaving} onClick={() => setEditingEmail(false)}>Cancel</button><button className="button button-primary" disabled={emailSaving || requesterEmail.trim() === item.requester_email}>{emailSaving ? "Saving…" : "Save email"}</button></div>
       </form>
     </Modal>}
-    {updatingProgress && project && <ProgressUpdate project={project} onClose={() => setUpdatingProgress(false)} onSaved={() => { setUpdatingProgress(false); void load(); }} />}
+    {updatingProgress && project && <ProgressUpdate project={project} onClose={() => setUpdatingProgress(false)} onPublish={draft => {
+      setUpdatingProgress(false);
+      notify("progress", "Publishing progress…");
+      sendProgressUpdate(project.id, draft).then(() => { notify("success", "Progress published"); return load(); })
+        .catch(err => notify("error", `Progress was not published. ${(err as Error).message}`, { label: "Try again", run: () => setUpdatingProgress(true) }));
+    }} />}
     {showHandover && project && <ProjectHandoverModal request={item} project={project} onClose={() => setShowHandover(false)} onSent={async result => {
       setShowHandover(false);
       setHandoverNotice(result.emailSent

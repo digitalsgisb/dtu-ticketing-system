@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { ownerNamesSql, projectOwners, setProjectOwners, validOwnerIds } from "../projectOwners.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
@@ -600,7 +601,7 @@ staffRouter.get("/dashboard", (req, res) => {
     untriaged: (db.prepare("SELECT COUNT(*) AS n FROM project_requests WHERE status IN ('submitted','triage')").get() as { n: number }).n,
     personalOpen: (db.prepare("SELECT COUNT(*) AS n FROM work_items w JOIN work_item_assignees a ON a.work_item_id = w.id WHERE a.user_id = ? AND a.completed_at IS NULL AND w.status NOT IN ('resolved','closed')").get(user.id) as { n: number }).n,
     personalOverdue: (db.prepare("SELECT COUNT(*) AS n FROM work_items w JOIN work_item_assignees a ON a.work_item_id = w.id WHERE a.user_id = ? AND a.completed_at IS NULL AND w.due_date < ? AND w.status NOT IN ('resolved','closed')").get(user.id, today) as { n: number }).n,
-    ownedProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE owner_id = ? AND status NOT IN ('completed','cancelled')").get(user.id) as { n: number }).n,
+    ownedProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects p JOIN project_owners po ON po.project_id = p.id WHERE po.user_id = ? AND p.status NOT IN ('completed','cancelled')").get(user.id) as { n: number }).n,
     unreadNotifications: (db.prepare("SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL").get(user.id) as { n: number }).n
   };
   const myWork = db.prepare(`
@@ -638,7 +639,7 @@ staffRouter.get("/projects", (_req, res) => {
   for (const { project_id: projectId, ...link } of links) linksByProject.set(projectId, [...(linksByProject.get(projectId) ?? []), link]);
   // A project's team: its owner plus everyone assigned to any of its work items.
   const teamRows = db.prepare(`
-    SELECT p.id AS project_id, u.id, u.name, 1 AS is_owner FROM projects p JOIN users u ON u.id = p.owner_id
+    SELECT po.project_id, u.id, u.name, 1 AS is_owner FROM project_owners po JOIN users u ON u.id = po.user_id
     UNION
     SELECT w.project_id, u.id, u.name, 0 AS is_owner FROM work_item_assignees a
       JOIN work_items w ON w.id = a.work_item_id JOIN users u ON u.id = a.user_id
@@ -654,7 +655,7 @@ staffRouter.get("/projects", (_req, res) => {
   const teamFor = (projectId: number) => [...(teamByProject.get(projectId)?.values() ?? [])]
     .sort((left, right) => Number(right.owner) - Number(left.owner) || left.name.localeCompare(right.name));
   res.json(withProjectGroups(withTaskProgress(db.prepare(`
-    SELECT p.*, u.name AS owner_name,
+    SELECT p.*, ${ownerNamesSql("u")} AS owner_name,
       (SELECT pui.id FROM project_update_images pui
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id,
@@ -721,33 +722,41 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
     description: z.string().max(5000).default(""),
     departmentName: z.string().trim().min(2).max(150),
     ownerId: z.number().int().positive().nullable().optional(),
+    ownerIds: z.array(z.number().int().positive()).max(20).optional(),
     status: z.enum(projectStatuses).default("planned"),
     priority: z.enum(priorities).default("medium"),
     startDate: z.string().nullable().optional(),
     dueDate: z.string().nullable().optional(),
-    links: z.array(projectLinkSchema).max(maxProjectLinks).optional()
+    links: z.array(projectLinkSchema).max(maxProjectLinks).optional(),
+    groupId: z.number().int().positive().nullable().optional()
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid project data", details: parsed.error.flatten() });
   const parsedLinks = parseProjectLinks(parsed.data.links);
   if (!parsedLinks.ok) return res.status(400).json({ error: parsedLinks.error });
+  const ownerIds = validOwnerIds(parsed.data.ownerIds ?? (parsed.data.ownerId ? [parsed.data.ownerId] : []));
+  if (!ownerIds) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
+  const groupId = parsed.data.groupId ?? null;
+  if (groupId && !db.prepare("SELECT id FROM project_groups WHERE id = ?").get(groupId)) return res.status(400).json({ error: "That portfolio no longer exists" });
   const projectNo = nextIdentifier("PRJ");
   const id = db.transaction(() => {
     const result = db.prepare(`
       INSERT INTO projects(project_no, name, description, department_name, owner_id, status, priority, start_date, due_date, qr_token)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(projectNo, cleanText(parsed.data.name, 200), cleanText(parsed.data.description), cleanText(parsed.data.departmentName, 150),
-      parsed.data.ownerId ?? null, parsed.data.status, parsed.data.priority, parsed.data.startDate || null, parsed.data.dueDate || null, crypto.randomBytes(18).toString("base64url"));
+      ownerIds[0] ?? null, parsed.data.status, parsed.data.priority, parsed.data.startDate || null, parsed.data.dueDate || null, crypto.randomBytes(18).toString("base64url"));
     const projectId = Number(result.lastInsertRowid);
+    setProjectOwners(projectId, ownerIds);
+    if (groupId) db.prepare("UPDATE projects SET group_id = ? WHERE id = ?").run(groupId, projectId);
     replaceProjectLinks(projectId, parsedLinks.links);
     return projectId;
   })();
-  audit(authReq.user, "project_created", "project", id, { projectNo }, req.ip);
+  audit(authReq.user, "project_created", "project", id, { projectNo, ownerIds, ...(groupId ? { groupId } : {}) }, req.ip);
   res.status(201).json({ id, projectNo });
 });
 
 staffRouter.get("/projects/:id", (req, res) => {
   const project = db.prepare(`
-    SELECT p.*, u.name AS owner_name, updater.name AS progress_updated_by_name,
+    SELECT p.*, ${ownerNamesSql("u")} AS owner_name, updater.name AS progress_updated_by_name,
       (SELECT pui.id FROM project_update_images pui
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id
@@ -781,7 +790,7 @@ staffRouter.get("/projects/:id", (req, res) => {
     ORDER BY updated_at DESC, id DESC
   `).all();
   res.json({
-    project: withProjectGroups(withTaskProgress([project as { id: number }]))[0],
+    project: { ...withProjectGroups(withTaskProgress([project as { id: number }]))[0], owners: projectOwners(String(req.params.id)) },
     groupProjects: projectGroupMembers(String(req.params.id)),
     links: projectLinks(String(req.params.id)),
     workItems,
@@ -878,7 +887,7 @@ staffRouter.get("/projects/progress-images/:id", (req, res) => {
 
 staffRouter.get("/briefing", requireRole("admin", "lead"), async (_req, res) => {
   const projects = (db.prepare(`
-    SELECT p.*, owner.name AS owner_name, updater.name AS progress_updated_by_name,
+    SELECT p.*, ${ownerNamesSql("owner")} AS owner_name, updater.name AS progress_updated_by_name,
       (SELECT COUNT(*) FROM work_items w WHERE w.project_id = p.id AND w.status NOT IN ('resolved','closed')) AS open_work_count,
       (SELECT COUNT(*) FROM project_updates pu WHERE pu.project_id = p.id) AS update_count,
       (SELECT pui.id FROM project_update_images pui
@@ -913,7 +922,7 @@ staffRouter.get("/briefing", requireRole("admin", "lead"), async (_req, res) => 
 
 staffRouter.get("/briefing/projects/:id", requireRole("admin", "lead"), (req, res) => {
   const project = db.prepare(`
-    SELECT p.*, owner.name AS owner_name, updater.name AS progress_updated_by_name,
+    SELECT p.*, ${ownerNamesSql("owner")} AS owner_name, updater.name AS progress_updated_by_name,
       (SELECT pui.id FROM project_update_images pui
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id
@@ -1048,6 +1057,7 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
     description: z.string().max(5000).optional(),
     departmentName: z.string().trim().min(2).max(150).optional(),
     ownerId: z.number().int().positive().nullable().optional(),
+    ownerIds: z.array(z.number().int().positive()).max(20).optional(),
     status: z.enum(projectStatuses).optional(),
     priority: z.enum(priorities).optional(),
     startDate: z.string().nullable().optional(),
@@ -1059,6 +1069,8 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
   const parsedLinks = parsed.data.links === undefined ? undefined : parseProjectLinks(parsed.data.links);
   if (parsedLinks && !parsedLinks.ok) return res.status(400).json({ error: parsedLinks.error });
   const d = parsed.data;
+  const ownerIds = d.ownerIds !== undefined ? validOwnerIds(d.ownerIds) : d.ownerId !== undefined ? validOwnerIds(d.ownerId ? [d.ownerId] : []) : undefined;
+  if (ownerIds === null) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
   const status = String(d.status ?? existing.status);
   const progress = completeLikeProjectStatuses.has(status) ? 100 : (d.progress ?? Number(existing.progress));
   db.transaction(() => {
@@ -1070,6 +1082,7 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
       d.startDate === undefined ? existing.start_date : d.startDate, d.dueDate === undefined ? existing.due_date : d.dueDate,
       progress, req.params.id);
     if (parsedLinks) replaceProjectLinks(Number(req.params.id), parsedLinks.links);
+    if (ownerIds) setProjectOwners(Number(req.params.id), ownerIds);
   })();
   audit(authReq.user, "project_updated", "project", Number(req.params.id), d, req.ip);
   const visibleChanges = [
@@ -1092,12 +1105,33 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
   res.json({ ok: true });
 });
 
+const qrImage = (url: string) => QRCode.toDataURL(url, { width: 600, margin: 2, errorCorrectionLevel: "H", color: { dark: "#081a2b", light: "#ffffff" } });
+
+/** A portfolio's one QR label: anyone scanning it picks which of its projects the issue is about. */
+async function portfolioQr(groupId: number | string) {
+  const group = db.prepare(`SELECT g.id, g.name, g.qr_token, (SELECT COUNT(*) FROM projects p WHERE p.group_id = g.id) AS project_count
+    FROM project_groups g WHERE g.id = ?`).get(groupId) as { id: number; name: string; qr_token: string; project_count: number } | undefined;
+  if (!group) return null;
+  const url = `${config.publicBaseUrl}/p/${group.qr_token}`;
+  return { kind: "portfolio" as const, dataUrl: await qrImage(url), url, portfolio: { id: group.id, name: group.name, project_count: group.project_count } };
+}
+
 staffRouter.get("/projects/:id/qr", async (req, res) => {
-  const project = db.prepare("SELECT project_no, name, qr_token FROM projects WHERE id = ?").get(req.params.id) as { project_no: string; name: string; qr_token: string } | undefined;
+  const project = db.prepare("SELECT project_no, name, qr_token, group_id FROM projects WHERE id = ?").get(req.params.id) as { project_no: string; name: string; qr_token: string; group_id: number | null } | undefined;
   if (!project) return res.status(404).json({ error: "Project not found" });
+  // Projects in a portfolio share the portfolio's label instead of carrying their own.
+  if (project.group_id) {
+    const shared = await portfolioQr(project.group_id);
+    if (shared) return res.json(shared);
+  }
   const url = `${config.publicBaseUrl}/p/${project.qr_token}`;
-  const dataUrl = await QRCode.toDataURL(url, { width: 600, margin: 2, errorCorrectionLevel: "H", color: { dark: "#081a2b", light: "#ffffff" } });
-  res.json({ dataUrl, url, project });
+  res.json({ kind: "project", dataUrl: await qrImage(url), url, project: { project_no: project.project_no, name: project.name } });
+});
+
+staffRouter.get("/portfolios/:id/qr", async (req, res) => {
+  const shared = await portfolioQr(req.params.id);
+  if (!shared) return res.status(404).json({ error: "Portfolio not found" });
+  res.json(shared);
 });
 
 staffRouter.get("/tickets", (req, res) => {
@@ -1397,7 +1431,7 @@ staffRouter.get("/requests/:id", requireRole("admin", "lead"), (req, res) => {
   const comments = db.prepare("SELECT * FROM comments WHERE project_request_id = ? ORDER BY created_at").all(req.params.id);
   const attachments = db.prepare("SELECT id, original_name, mime_type, size, created_at FROM attachments WHERE project_request_id = ? ORDER BY created_at").all(req.params.id);
   const project = item.created_project_id ? db.prepare(`
-    SELECT p.*, u.name AS owner_name, updater.name AS progress_updated_by_name,
+    SELECT p.*, ${ownerNamesSql("u")} AS owner_name, updater.name AS progress_updated_by_name,
       (SELECT pui.id FROM project_update_images pui
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id
@@ -1632,6 +1666,7 @@ staffRouter.patch("/requests/:id", requireRole("admin", "lead"), (req, res) => {
       `).run(projectNo, request.title, request.desired_outcome, request.department_name, parsed.data.ownerId ?? null,
         request.urgency, parsed.data.dueDate || request.target_date || null, crypto.randomBytes(18).toString("base64url"), request.id);
       projectId = Number(project.lastInsertRowid);
+      if (parsed.data.ownerId) setProjectOwners(projectId, [parsed.data.ownerId]);
     }
     if (parsed.data.status === "approved" && projectId) db.prepare("UPDATE projects SET reporting_category = ? WHERE id = ?").run(parsed.data.reportingCategory!, projectId);
     db.prepare(`
