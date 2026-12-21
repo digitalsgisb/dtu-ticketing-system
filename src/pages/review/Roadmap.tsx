@@ -131,7 +131,7 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
         <button onClick={() => setShift(value => value - 4)} aria-label="Show 4 weeks earlier">‹</button>
         <span>{shortDate(range.start)} – {shortDate(range.end)}</span>
         <button onClick={() => setShift(value => value + 4)} aria-label="Show 4 weeks later">›</button>
-        {shift !== 0 && <button className="rv-text-button" onClick={() => setShift(0)}>Back to this period</button>}
+        {shift !== 0 && <button className="rv-text-button" onClick={() => setShift(0)}>Today</button>}
       </div>
       <div className="rv-legend" aria-label="Legend"><span className="is-item">Your plan</span><span className="is-project">Project dates</span><span className="is-milestone">Milestone</span></div>
       <div className="rv-summary-tools">
@@ -175,13 +175,13 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
             </div>;
           })}
         </div>)}
-        {!visible.length && <p className="rv-empty">{items.length || bands.length ? "Nothing is planned in these weeks." : "Nothing on the roadmap yet."} {editing ? "Use Add item to put your next step on the timeline." : "Switch on Edit to add your next steps."}</p>}
+        {!visible.length && <p className="rv-empty">{items.length || bands.length ? "Nothing planned in these weeks." : "Nothing on the roadmap yet."} {editing ? "Use Add item to plan a step." : "Switch on Edit to add one."}</p>}
       </div>
     </div>
     <p className="rv-footnote">
-      {editing ? "Drag a bar to move it, or drag an end to change its length. Arrow keys move a selected bar a week (hold Shift for a day). " : ""}
-      {undated ? `${undated} ${undated === 1 ? "project in progress or planned has" : "projects in progress or planned have"} no start or due date, so ${undated === 1 ? "it isn't" : "they aren't"} shown. ` : ""}
-      {hidden ? `${hidden} ${hidden === 1 ? "item falls" : "items fall"} outside these weeks.` : ""}
+      {editing ? "Drag a bar to move it, or an end to resize it. " : ""}
+      {undated ? `${undated} ${undated === 1 ? "project has" : "projects have"} no dates, so ${undated === 1 ? "it isn't" : "they aren't"} shown. ` : ""}
+      {hidden ? `${hidden} ${hidden === 1 ? "item is" : "items are"} outside these weeks.` : ""}
     </p>
     {draft && <RoadmapEditor draft={draft} groups={groups} projects={projects} onSave={save} onDelete={remove} onClose={() => setDraft(null)} />}
   </section>;
@@ -201,14 +201,14 @@ function RoadmapEditor({ draft: start, groups, projects, onSave, onDelete, onClo
         <label>Start<input required type="date" value={draft.start_date} onChange={event => set({ start_date: event.target.value })} /></label>
         <label>End<input type="date" min={draft.start_date} value={draft.end_date} onChange={event => set({ end_date: event.target.value })} aria-invalid={badEnd} /></label>
       </div>
-      <p className="rv-editor-hint">{badEnd ? "The end date must be on or after the start date." : "Leave End empty to show a single milestone."}</p>
+      <p className="rv-editor-hint">{badEnd ? "The end date must be on or after the start date." : "Leave End empty for a milestone."}</p>
       <label>State<select value={draft.state} onChange={event => set({ state: event.target.value as Draft["state"] })}><option value="planned">Planned</option><option value="in_progress">In progress</option><option value="done">Done</option></select></label>
       <label>Linked to<select value={draft.link} onChange={event => set({ link: event.target.value })}>
-        <option value="">Nothing (shows under Other plans)</option>
+        <option value="">Nothing (Other plans)</option>
         {groups.length > 0 && <optgroup label="Portfolios">{groups.map(group => <option key={group.id} value={`g-${group.id}`}>{group.name}</option>)}</optgroup>}
         <optgroup label="Projects">{live.map(project => <option key={project.id} value={`p-${project.id}`}>{project.name}</option>)}</optgroup>
       </select></label>
-      <label>Note<textarea maxLength={1000} value={draft.note} onChange={event => set({ note: event.target.value })} placeholder="Optional: what this step delivers" /></label>
+      <label>Note<textarea maxLength={1000} value={draft.note} onChange={event => set({ note: event.target.value })} placeholder="Optional" /></label>
       <div className="rv-editor-actions">
         <button className="button button-primary" disabled={!draft.title.trim() || !draft.start_date || badEnd}>{draft.id ? "Save changes" : "Add to roadmap"}</button>
         <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>

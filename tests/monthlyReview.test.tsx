@@ -115,7 +115,7 @@ it("places roadmap items and dated projects in portfolio bands", async () => {
   expect(bands).toEqual([["Safety Digital", ["Hayari Hattoo", "Red Tag go-live"]], ["Individual projects", ["Future portal"]], ["Other plans", ["Integrate System Monitor"]]]);
   expect(host.querySelector(".rv-milestone")?.getAttribute("aria-label")).toContain("Red Tag go-live");
   expect(host.querySelector(".rv-gantt-bar.is-project")).not.toBeNull();
-  expect(host.textContent).toContain("1 project in progress or planned has no start or due date");
+  expect(host.textContent).toContain("1 project has no dates");
 });
 
 it("adds a roadmap item at once and takes it back with an edit option when the server refuses", async () => {
