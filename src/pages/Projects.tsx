@@ -1,5 +1,5 @@
 import { CategoryBox } from "../components/CategoryBox";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
 import { useAuth } from "../auth";
@@ -61,6 +61,16 @@ export function ProjectsPage() {
     sessionStorage.removeItem(projectScrollKey);
     requestAnimationFrame(() => window.scrollTo({ top: Math.max(0, scroll) }));
   }, [projects]);
+
+  // Opening a portfolio starts at its title; going back returns to the same place in the list.
+  const listScroll = useRef(0);
+  const openGroup = (id: number) => { listScroll.current = window.scrollY; navigate(`/projects?group=${id}`); };
+  const previousGroup = useRef(groupFilter);
+  useLayoutEffect(() => {
+    if (previousGroup.current === groupFilter) return;
+    window.scrollTo({ top: groupFilter ? 0 : listScroll.current, behavior: "instant" as ScrollBehavior });
+    previousGroup.current = groupFilter;
+  }, [groupFilter]);
 
   const filterCount = Number(filter !== "all") + Number(progressFilter !== "all") + Number(deadlineFilter !== "all") + Number(sort !== "updated_desc");
   const hasActiveFilters = Boolean(search.trim()) || filterCount > 0;
@@ -153,7 +163,7 @@ export function ProjectsPage() {
         </div>
       </div>
       {groupFilter && !portfolio && <Link className="text-link" to="/projects">← All projects</Link>}
-      {shown.length ? <GroupedProjectCollection projects={shown} grouped={grouped && !groupFilter} onGroupingChange={setGrouped} controls={!groupFilter} gridClassName="project-grid" onOpenGroup={id => navigate(`/projects?group=${id}`)} imageFor={(project: any) => project.latest_image_id ? `/api/staff/projects/progress-images/${project.latest_image_id}` : undefined} renderProject={project => {
+      {shown.length ? <GroupedProjectCollection projects={shown} grouped={grouped && !groupFilter} onGroupingChange={setGrouped} controls={!groupFilter} gridClassName="project-grid" onOpenGroup={openGroup} imageFor={(project: any) => project.latest_image_id ? `/api/staff/projects/progress-images/${project.latest_image_id}` : undefined} renderProject={project => {
         const displayedProgress = projectProgress(project);
         if (project.pending) return <article className="project-card is-pending" key={project.id} aria-busy="true"><div className="project-card-main">
           <div className="project-card-image"><div><span>Creating…</span></div></div>

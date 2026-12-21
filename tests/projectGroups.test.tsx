@@ -95,13 +95,19 @@ it("shows a portfolio as a card that opens as its own view, with each project's 
   expect(card.querySelector("h3")?.textContent).toBe("Safety Digital");
   expect(card.textContent).toContain("60%");
   expect(host.querySelectorAll(".project-card")).toHaveLength(1);
+  const scrollTo = vi.fn();
+  vi.stubGlobal("scrollTo", scrollTo);
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 640 });
   await act(async () => (host.querySelector('[aria-label="Open Safety Digital"]') as HTMLButtonElement).click());
+  expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 0 }));
   expect(host.querySelector(".pg-card")).toBeNull();
   expect(host.querySelector(".pf-header h1")?.textContent).toBe("Safety Digital");
   expect(host.querySelectorAll(".project-card")).toHaveLength(2);
   expect(host.textContent).toContain("You're on this");
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "← All projects")!.click());
   expect(host.querySelector(".pg-card")).not.toBeNull();
+  expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 640 }));
+  Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
 });
 
 it("opens each card's own system, falls back to its group's, and offers to add one when neither exists", async () => {
