@@ -1,5 +1,6 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useElasticScroll } from "./useElasticScroll";
 import type { FormEvent, ReactNode } from "react";
 import { useAuth, type User } from "../auth";
 import { useI18n } from "../i18n";
@@ -23,6 +24,8 @@ const roleNames: Record<User["role"], string> = {
 };
 
 export function Layout() {
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  useElasticScroll(contentRef);
   const { user, logout, mustChangePassword, refresh } = useAuth();
   const { t } = useI18n();
   const { canInstall, install, isOnline } = usePwa();
@@ -166,7 +169,7 @@ export function Layout() {
             </button>
           </div>
         </header>
-        <div className="content"><Outlet /></div>
+        <div className="content" ref={contentRef}><Outlet /></div>
       </main>
       <GroupEditorHost />
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">

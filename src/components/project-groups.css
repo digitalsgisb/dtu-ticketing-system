@@ -38,7 +38,7 @@
 
 /* Group-owned systems: one primary "Open" action plus up to three companion chips. */
 .pg-systems { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 14px; }
-.pg-system-primary { display: inline-flex; align-items: center; gap: 11px; min-width: 0; max-width: 100%; padding: 7px 16px 7px 7px; border-radius: 11px; background: #0c6b69; color: #fff; text-decoration: none; box-shadow: 0 6px 16px rgba(12, 107, 105, .22); transition: background .18s ease, box-shadow .18s ease; }
+.pg-system-primary { display: inline-flex; align-items: center; gap: 11px; min-width: 0; max-width: 100%; padding: 7px 16px 7px 7px; border-radius: 11px; background: #0c6b69; color: #fff; text-decoration: none; box-shadow: 0 6px 16px rgba(12, 107, 105, .22); transition: background .1s ease, box-shadow .1s ease; }
 .pg-system-primary:hover { background: #095a58; box-shadow: 0 8px 22px rgba(12, 107, 105, .3); }
 .pg-system-primary:focus-visible, .pg-system-chip:focus-visible { outline: 3px solid #8fd3c4; outline-offset: 2px; }
 .pg-system-glyph { flex-shrink: 0; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 8px; background: rgba(255, 255, 255, .14); }
@@ -46,7 +46,7 @@
 .pg-system-copy { min-width: 0; display: grid; line-height: 1.25; }
 .pg-system-copy strong { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pg-group-heading .pg-system-copy small, .pg-context .pg-system-copy small { color: #b9e6dc; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-system-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 220px; padding: 9px 12px; border: 1px solid #bed7cc; border-radius: 9px; background: #fff; color: #23675c; font-size: 12px; font-weight: 650; text-decoration: none; transition: border-color .18s ease, background .18s ease; }
+.pg-system-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 220px; padding: 9px 12px; border: 1px solid #bed7cc; border-radius: 9px; background: #fff; color: #23675c; font-size: 12px; font-weight: 650; text-decoration: none; transition: border-color .1s ease, background .1s ease; }
 .pg-system-chip span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pg-system-chip svg { flex-shrink: 0; width: 13px; height: 13px; opacity: .65; }
 .pg-system-chip:hover { border-color: #7fb8a6; background: #f3faf7; }
@@ -59,10 +59,10 @@
 :root {
   --pg-ease: cubic-bezier(.65, 0, .35, 1);
 }
-.pg-group { position: relative; overflow: hidden; transition: border-color .45s var(--pg-ease), box-shadow .45s var(--pg-ease), opacity .45s var(--pg-ease); }
+.pg-group { position: relative; overflow: hidden; transition: border-color .2s var(--pg-ease), box-shadow .2s var(--pg-ease), opacity .2s var(--pg-ease); }
 .pg-group-tools { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
 /* Edit and collapse are quiet text actions: teal text only, no box, border, or shadow. */
-.pg-edit, .pg-collapse { border: 0; background: none; box-shadow: none; padding: 4px 2px; border-radius: 4px; color: #16847b; font-weight: 700; cursor: pointer; transition: color .25s var(--pg-ease); }
+.pg-edit, .pg-collapse { border: 0; background: none; box-shadow: none; padding: 4px 2px; border-radius: 4px; color: #16847b; font-weight: 700; cursor: pointer; transition: color .12s var(--pg-ease); }
 .pg-edit { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
 .pg-edit svg { width: 14px; height: 14px; }
 .pg-collapse { width: auto; height: auto; min-width: 18px; font-size: 20px; line-height: 1; }
@@ -75,21 +75,21 @@
 /* Optimistic state: the group already shows its new content; a slow glass sheen says it is still confirming. */
 .pg-group.is-saving, .pg-context.is-saving { border-color: #a9d3c5; }
 .pg-group.is-saving::after, .pg-context.is-saving::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); transform: translateX(-100%); animation: pg-sheen 1.6s var(--pg-ease) infinite; }
-.pg-context { position: relative; overflow: hidden; transition: border-color .45s var(--pg-ease); }
+.pg-context { position: relative; overflow: hidden; transition: border-color .2s var(--pg-ease); }
 .pg-context-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.pg-group-heading h2, .pg-group-heading p, .pg-context strong { transition: color .45s var(--pg-ease); }
-.pg-systems { animation: pg-settle .42s var(--pg-ease) both; }
+.pg-group-heading h2, .pg-group-heading p, .pg-context strong { transition: color .2s var(--pg-ease); }
+.pg-systems { animation: pg-settle .2s var(--pg-ease) both; }
 @keyframes pg-sheen { to { transform: translateX(100%); } }
 @keyframes pg-settle { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 /* Save-status toast: frosted glass pill, bottom centre, eased in. */
-.pg-toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 1600; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 12px 11px 16px; border: 1px solid rgba(255, 255, 255, .7); border-radius: 16px; color: #173f39; font-size: 13px; background: linear-gradient(140deg, rgba(255, 255, 255, .82), rgba(240, 250, 246, .6)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 18px 50px rgba(6, 46, 52, .22); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); transform: translateX(-50%); animation: pg-toast-in .36s var(--pg-ease) both; }
+.pg-toast { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 1600; display: flex; align-items: center; gap: 12px; max-width: min(560px, calc(100vw - 32px)); padding: 11px 12px 11px 16px; border: 1px solid rgba(255, 255, 255, .7); border-radius: 16px; color: #173f39; font-size: 13px; background: linear-gradient(140deg, rgba(255, 255, 255, .82), rgba(240, 250, 246, .6)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 18px 50px rgba(6, 46, 52, .22); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); transform: translateX(-50%); animation: pg-toast-in .18s var(--pg-ease) both; }
 .pg-toast-mark { flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: #16a085; box-shadow: 0 0 0 4px rgba(22, 160, 133, .16); }
 .pg-toast.is-progress .pg-toast-mark { background: none; border: 2px solid #9ccfc2; border-top-color: #0c6b69; box-shadow: none; animation: pg-spin .9s linear infinite; }
 .pg-toast.is-error { color: #6b2121; background: linear-gradient(140deg, rgba(255, 255, 255, .86), rgba(253, 238, 236, .7)); }
 .pg-toast.is-error .pg-toast-mark { background: #d1453b; box-shadow: 0 0 0 4px rgba(209, 69, 59, .16); }
 .pg-toast-message { min-width: 0; line-height: 1.45; }
-.pg-toast button { flex-shrink: 0; border: 1px solid rgba(12, 107, 105, .25); border-radius: 999px; padding: 6px 12px; background: rgba(255, 255, 255, .7); color: #0c6b69; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .25s var(--pg-ease); }
+.pg-toast button { flex-shrink: 0; border: 1px solid rgba(12, 107, 105, .25); border-radius: 999px; padding: 6px 12px; background: rgba(255, 255, 255, .7); color: #0c6b69; font-size: 12px; font-weight: 700; cursor: pointer; transition: background .12s var(--pg-ease); }
 .pg-toast.is-error button { color: #9b2c25; border-color: rgba(155, 44, 37, .25); }
 .pg-toast button:hover { background: #fff; }
 .pg-toast .pg-toast-close { border: 0; background: none; padding: 4px 8px; font-size: 18px; line-height: 1; color: inherit; opacity: .6; }
@@ -128,7 +128,7 @@
 .pg-card-members li.is-more { background: none; color: #7d978d; }
 .pg-card-actions { display: grid; gap: 4px; padding: 8px 21px 18px; }
 .pg-card-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: 1px solid #e7eeeb; padding-top: 10px; }
-.pg-card-expand { border: 0; background: none; padding: 4px 2px; border-radius: 4px; color: #16847b; font-size: 12px; font-weight: 700; cursor: pointer; transition: color .25s cubic-bezier(.65, 0, .35, 1); }
+.pg-card-expand { border: 0; background: none; padding: 4px 2px; border-radius: 4px; color: #16847b; font-size: 12px; font-weight: 700; cursor: pointer; transition: color .12s cubic-bezier(.65, 0, .35, 1); }
 .pg-card-expand span { margin-left: 4px; font-size: 15px; }
 .pg-card-expand:hover { color: #0a5a55; text-decoration: underline; text-underline-offset: 3px; }
 .pg-card-expand:focus-visible { outline: 2px solid #8fd3c4; outline-offset: 2px; }
@@ -138,11 +138,11 @@
 
 /* Card ⇄ full-width morph: only during our own transition, all on one ease-in-out curve.
    The outgoing snapshot clears quickly so the two states never ghost over each other. */
-:root.pg-morph::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+:root.pg-morph::view-transition-group(*) { animation-duration: .3s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
 :root.pg-morph::view-transition-image-pair(*) { isolation: auto; }
 :root.pg-morph::view-transition-old(*), :root.pg-morph::view-transition-new(*) { height: 100%; object-fit: cover; object-position: top; mix-blend-mode: normal; }
-:root.pg-morph::view-transition-old(*) { animation: pg-vt-out .22s cubic-bezier(.65, 0, .35, 1) both; }
-:root.pg-morph::view-transition-new(*) { animation: pg-vt-in .4s cubic-bezier(.65, 0, .35, 1) .12s both; }
+:root.pg-morph::view-transition-old(*) { animation: pg-vt-out .12s cubic-bezier(.65, 0, .35, 1) both; }
+:root.pg-morph::view-transition-new(*) { animation: pg-vt-in .16s cubic-bezier(.65, 0, .35, 1) .05s both; }
 :root.pg-morph::view-transition-old(root), :root.pg-morph::view-transition-new(root) { animation: none; }
 @keyframes pg-vt-out { to { opacity: 0; } }
 @keyframes pg-vt-in { from { opacity: 0; } }
