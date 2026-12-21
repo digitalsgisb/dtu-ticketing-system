@@ -489,6 +489,18 @@ ensureColumn("project_groups", "qr_token", "TEXT");
 }
 db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_project_groups_qr_token ON project_groups(qr_token)");
 db.exec("CREATE INDEX IF NOT EXISTS idx_projects_group ON projects(group_id)");
+// Several owners per project; projects.owner_id stays as the first (lead) owner.
+db.exec(`CREATE TABLE IF NOT EXISTS project_owners (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (project_id, user_id)
+)`);
+db.exec("CREATE INDEX IF NOT EXISTS idx_project_owners_user ON project_owners(user_id)");
+// Bring single owners (older rows, and projects made from approved requests) into the owners list.
+db.exec(`INSERT OR IGNORE INTO project_owners(project_id, user_id, sort_order)
+  SELECT p.id, p.owner_id, -1 FROM projects p WHERE p.owner_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM project_owners po WHERE po.project_id = p.id AND po.user_id = p.owner_id)`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   group_id INTEGER NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,

@@ -795,6 +795,27 @@ describe("DTU Control Centre API", () => {
     expect(withoutOwner.body.project.owner_name).toBeNull();
   });
 
+  it("gives a project several owners, lead first, and lists them all", async () => {
+    const adminId = (db.prepare("SELECT id FROM users WHERE username = 'admin'").get() as { id: number }).id;
+    const created = await request(app).post("/api/staff/projects").set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "Shared Ownership Board", departmentName: "Production", ownerIds: [managedUserId, adminId, managedUserId] });
+    expect(created.status).toBe(201);
+    const detail = await request(app).get(`/api/staff/projects/${created.body.id}`).set("Cookie", cookie);
+    expect(detail.body.project.owner_id).toBe(managedUserId);
+    expect(detail.body.project.owners.map((owner: { id: number }) => owner.id)).toEqual([managedUserId, adminId]);
+    expect(detail.body.project.owner_name).toMatch(/^Managed User, /);
+    const listed = (await request(app).get("/api/staff/projects").set("Cookie", cookie)).body.find((item: { id: number }) => item.id === created.body.id);
+    expect(listed.team.filter((member: { owner: boolean }) => member.owner).map((member: { id: number }) => member.id).sort()).toEqual([managedUserId, adminId].sort());
+
+    const reordered = await request(app).patch(`/api/staff/projects/${created.body.id}`).set("Cookie", cookie).set("x-csrf-token", csrf).send({ ownerIds: [adminId] });
+    expect(reordered.status).toBe(200);
+    const after = await request(app).get(`/api/staff/projects/${created.body.id}`).set("Cookie", cookie);
+    expect(after.body.project.owner_id).toBe(adminId);
+    expect(after.body.project.owners).toHaveLength(1);
+    const unknown = await request(app).patch(`/api/staff/projects/${created.body.id}`).set("Cookie", cookie).set("x-csrf-token", csrf).send({ ownerIds: [987654] });
+    expect(unknown.status).toBe(400);
+  });
+
   it("keeps a per-project DTU log that feeds the next progress update", async () => {
     const created = await request(app).post("/api/staff/projects")
       .set("Cookie", cookie).set("x-csrf-token", csrf)

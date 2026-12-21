@@ -1,4 +1,5 @@
 import { db } from "./db.js";
+import { ownerNamesSql } from "./projectOwners.js";
 
 export type GroupLink = { id: number; title: string; url: string; sort_order: number };
 
@@ -42,6 +43,6 @@ export function withProjectGroups<T extends { id: number }>(projects: T[], publi
 
 export function projectGroupMembers(projectId: number | string) {
   return withProjectGroups(db.prepare(`SELECT p.id, p.name, p.project_no, p.status, p.progress, p.owner_id,
-    owner.name AS owner_name FROM projects p LEFT JOIN users owner ON owner.id = p.owner_id
+    ${ownerNamesSql("owner")} AS owner_name FROM projects p LEFT JOIN users owner ON owner.id = p.owner_id
     WHERE p.group_id = (SELECT group_id FROM projects WHERE id = ?) ORDER BY p.name COLLATE NOCASE, p.id`).all(projectId) as Array<{ id: number }>);
 }

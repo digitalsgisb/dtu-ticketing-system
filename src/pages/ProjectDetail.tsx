@@ -1,6 +1,7 @@
 import { flattenProjectGroups, type GroupableProject } from "../projectGroups";
 import { ProjectGroupContext } from "../components/ProjectGroups";
 import { applyGroupOverrides, notify, useGroupEditing } from "../groupEditing";
+import { OwnerPicker } from "../components/OwnerPicker";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
@@ -175,16 +176,16 @@ export function ProjectDetailPage() {
   const saveProject = (draft: EditDraft) => {
     const before = data;
     const { form } = draft;
-    const owner = users.find(item => String(item.id) === String(form.ownerId));
+    const owners = (form.ownerIds as number[]).flatMap(ownerId => users.filter(item => item.id === ownerId));
     const filledLinks = draft.links.filter(link => link.title.trim() && link.url.trim());
     setData((current: any) => ({
       ...current,
-      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, owner_id: owner?.id ?? null, owner_name: owner?.name ?? null, status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
+      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, owner_id: owners[0]?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners: owners.map(item => ({ id: item.id, name: item.name })), status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
       links: filledLinks.map((link, index) => ({ id: `local-${index}`, ...link }))
     }));
     setEditing(false);
     pending.current++;
-    api(`/api/staff/projects/${project.id}`, json("PATCH", { ...form, ownerId: form.ownerId ? Number(form.ownerId) : null, dueDate: form.dueDate || null, progress: Number(form.progress), links: draft.links }))
+    api(`/api/staff/projects/${project.id}`, json("PATCH", { ...form, ownerIds: form.ownerIds, dueDate: form.dueDate || null, progress: Number(form.progress), links: draft.links }))
       .then(() => { notify("success", `${form.name} saved`); pending.current--; return fetchProject(); })
       .catch(err => {
         pending.current--;
@@ -219,7 +220,7 @@ export function ProjectDetailPage() {
       <div className="detail-status"><Badge value={project.status} /><Badge value={project.priority} kind="priority" /></div>
       <div className="detail-facts">
         <div><small>{t("department")}</small><strong>{project.department_name}</strong></div>
-        <div><small>{t("owner")}</small><strong>{project.owner_name || "Unassigned"}</strong></div>
+        <div><small>{(project.owners?.length ?? 0) > 1 ? "Owners" : t("owner")}</small><strong>{project.owner_name || "Unassigned"}</strong></div>
         <div><small>{t("dueDate")}</small><strong>{formatDate(project.due_date)}</strong></div>
         <div><small>Project tasks</small><TaskProgress project={project} compact /></div>
       </div>
@@ -416,10 +417,9 @@ ${text}` : text).slice(0, 1000) }));
 
 function EditProject({ project, users, links: projectLinks, draft, onClose, onSave }: { project: any; users: any[]; links: any[]; draft?: EditDraft; onClose: () => void; onSave: (draft: EditDraft) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentName: project.department_name, ownerId: project.owner_id ? String(project.owner_id) : "", status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
+  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentName: project.department_name, ownerIds: project.owners?.length ? project.owners.map((owner: any) => owner.id) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
   const [links, setLinks] = useState<ProjectLinkForm[]>(() => draft?.links ?? projectLinkSlots(projectLinks));
   const [error, setError] = useState("");
-  const ownerOptions = users.filter(u => u.active || String(u.id) === form.ownerId);
   const updateLink = (index: number, patch: Partial<ProjectLinkForm>) => {
     setLinks(current => current.map((link, itemIndex) => itemIndex === index ? { ...link, ...patch } : link));
   };
@@ -432,7 +432,7 @@ function EditProject({ project, users, links: projectLinks, draft, onClose, onSa
     <label>{t("title")}<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
     <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
     <div className="form-grid">
-      <label>{t("owner")}<select value={form.ownerId} onChange={e => setForm({ ...form, ownerId: e.target.value })}><option value="">Unassigned</option>{ownerOptions.map(u => <option value={u.id} key={u.id}>{u.name}</option>)}</select></label>
+      <OwnerPicker users={users} value={form.ownerIds} onChange={ownerIds => setForm({ ...form, ownerIds })} />
       <label>{t("status")}<select value={form.status} onChange={e => {
         const status = e.target.value;
         setForm({ ...form, status, progress: completeLikeProjectStatuses.has(status) ? 100 : form.progress });
