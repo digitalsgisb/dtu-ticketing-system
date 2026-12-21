@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { RequestOverviewTable, RequestStageFilter } from "../components/RequestDashboard";
@@ -60,6 +60,18 @@ export function MonthlyReviewPage() {
     window.addEventListener("keydown", key);
     return () => { document.body.classList.remove("monthly-presenting"); window.removeEventListener("keydown", key); presentButton.current?.focus(); };
   }, [presenting]);
+  // One underline that slides to the chosen tab.
+  const tabBar = useRef<HTMLElement>(null);
+  const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const bar = tabBar.current;
+    if (!bar) return;
+    const place = () => { const active = bar.querySelector<HTMLElement>(".is-active"); if (active) setIndicator({ left: active.offsetLeft, width: active.offsetWidth }); };
+    place();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    observer?.observe(bar);
+    return () => observer?.disconnect();
+  }, [tab, data?.month, presenting]);
   const change = (key: string, value: string) => setParams(previous => { const next = new URLSearchParams(previous); next.set(key, value); return next; }, { replace: key === "view" });
 
   const label = new Intl.DateTimeFormat("en-MY", { month: "long", year: "numeric" }).format(new Date(`${month}-01T12:00:00+08:00`));
@@ -70,6 +82,7 @@ export function MonthlyReviewPage() {
   const open = (id: number, order: number[]) => setPanel({ id, order });
 
   return <div className={`rv${presenting ? " is-presenting" : ""}`}>
+    <div className="rv-backdrop" aria-hidden="true"><i /><i /><i /></div>
     <header className="rv-head">
       <div className="rv-title">
         <h1>Monthly review</h1>
@@ -81,9 +94,9 @@ export function MonthlyReviewPage() {
           : <button ref={presentButton} className="button button-primary" disabled={!ready} onClick={() => setPresenting(true)}>Present</button>}
       </div>
     </header>
-    <nav className="rv-tabs" aria-label="Review sections">{tabs.map(([value, title]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "is-active" : ""} onClick={() => change("view", value)}>
+    <nav ref={tabBar} className="rv-tabs" aria-label="Review sections">{tabs.map(([value, title]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "is-active" : ""} onClick={() => change("view", value)}>
       {title}{value === "now" && ready ? <span>{working}</span> : value === "requests" && ready ? <span>{requests.length}</span> : null}
-    </button>)}</nav>
+    </button>)}{indicator && <i className="rv-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${indicator.left}px)`, width: indicator.width }} />}</nav>
     <ErrorNotice message={ready ? error : ""} />
     <main className="rv-content" key={`${tab}-${month}`}>
       {!ready ? error ? <div className="rv-empty"><p>The review for {label} could not be loaded: {error}</p><button className="button button-secondary" onClick={() => void load()}>Try again</button></div>

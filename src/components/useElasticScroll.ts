@@ -39,6 +39,8 @@ export function useElasticScroll(ref: RefObject<HTMLElement | null>) {
     };
     const onWheel = (event: WheelEvent) => {
       if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      // A full-screen presentation sits above the page; stretching the page underneath would pull it out of place.
+      if (document.body.classList.contains("monthly-presenting")) return;
       const page = document.scrollingElement ?? document.documentElement;
       const atTop = page.scrollTop <= 0;
       const atEnd = page.scrollTop + window.innerHeight >= page.scrollHeight - 1;
