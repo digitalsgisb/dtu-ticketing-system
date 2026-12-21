@@ -725,11 +725,14 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
     priority: z.enum(priorities).default("medium"),
     startDate: z.string().nullable().optional(),
     dueDate: z.string().nullable().optional(),
-    links: z.array(projectLinkSchema).max(maxProjectLinks).optional()
+    links: z.array(projectLinkSchema).max(maxProjectLinks).optional(),
+    groupId: z.number().int().positive().nullable().optional()
   }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid project data", details: parsed.error.flatten() });
   const parsedLinks = parseProjectLinks(parsed.data.links);
   if (!parsedLinks.ok) return res.status(400).json({ error: parsedLinks.error });
+  const groupId = parsed.data.groupId ?? null;
+  if (groupId && !db.prepare("SELECT id FROM project_groups WHERE id = ?").get(groupId)) return res.status(400).json({ error: "That portfolio no longer exists" });
   const projectNo = nextIdentifier("PRJ");
   const id = db.transaction(() => {
     const result = db.prepare(`
@@ -738,10 +741,11 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
     `).run(projectNo, cleanText(parsed.data.name, 200), cleanText(parsed.data.description), cleanText(parsed.data.departmentName, 150),
       parsed.data.ownerId ?? null, parsed.data.status, parsed.data.priority, parsed.data.startDate || null, parsed.data.dueDate || null, crypto.randomBytes(18).toString("base64url"));
     const projectId = Number(result.lastInsertRowid);
+    if (groupId) db.prepare("UPDATE projects SET group_id = ? WHERE id = ?").run(groupId, projectId);
     replaceProjectLinks(projectId, parsedLinks.links);
     return projectId;
   })();
-  audit(authReq.user, "project_created", "project", id, { projectNo }, req.ip);
+  audit(authReq.user, "project_created", "project", id, { projectNo, ...(groupId ? { groupId } : {}) }, req.ip);
   res.status(201).json({ id, projectNo });
 });
 
@@ -1092,12 +1096,33 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
   res.json({ ok: true });
 });
 
+const qrImage = (url: string) => QRCode.toDataURL(url, { width: 600, margin: 2, errorCorrectionLevel: "H", color: { dark: "#081a2b", light: "#ffffff" } });
+
+/** A portfolio's one QR label: anyone scanning it picks which of its projects the issue is about. */
+async function portfolioQr(groupId: number | string) {
+  const group = db.prepare(`SELECT g.id, g.name, g.qr_token, (SELECT COUNT(*) FROM projects p WHERE p.group_id = g.id) AS project_count
+    FROM project_groups g WHERE g.id = ?`).get(groupId) as { id: number; name: string; qr_token: string; project_count: number } | undefined;
+  if (!group) return null;
+  const url = `${config.publicBaseUrl}/p/${group.qr_token}`;
+  return { kind: "portfolio" as const, dataUrl: await qrImage(url), url, portfolio: { id: group.id, name: group.name, project_count: group.project_count } };
+}
+
 staffRouter.get("/projects/:id/qr", async (req, res) => {
-  const project = db.prepare("SELECT project_no, name, qr_token FROM projects WHERE id = ?").get(req.params.id) as { project_no: string; name: string; qr_token: string } | undefined;
+  const project = db.prepare("SELECT project_no, name, qr_token, group_id FROM projects WHERE id = ?").get(req.params.id) as { project_no: string; name: string; qr_token: string; group_id: number | null } | undefined;
   if (!project) return res.status(404).json({ error: "Project not found" });
+  // Projects in a portfolio share the portfolio's label instead of carrying their own.
+  if (project.group_id) {
+    const shared = await portfolioQr(project.group_id);
+    if (shared) return res.json(shared);
+  }
   const url = `${config.publicBaseUrl}/p/${project.qr_token}`;
-  const dataUrl = await QRCode.toDataURL(url, { width: 600, margin: 2, errorCorrectionLevel: "H", color: { dark: "#081a2b", light: "#ffffff" } });
-  res.json({ dataUrl, url, project });
+  res.json({ kind: "project", dataUrl: await qrImage(url), url, project: { project_no: project.project_no, name: project.name } });
+});
+
+staffRouter.get("/portfolios/:id/qr", async (req, res) => {
+  const shared = await portfolioQr(req.params.id);
+  if (!shared) return res.status(404).json({ error: "Portfolio not found" });
+  res.json(shared);
 });
 
 staffRouter.get("/tickets", (req, res) => {

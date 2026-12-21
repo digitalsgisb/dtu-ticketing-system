@@ -87,7 +87,7 @@ it("shows immediate dashboard results and opens a project directly", async () =>
   await act(async () => (host.querySelector('.dps-results a') as HTMLAnchorElement).click());
   expect(host.textContent).toContain("Project details opened");
 });
-it("shows a collapsed group as a card that expands and remembers it, with each project's team", async () => {
+it("shows a portfolio as a card that opens as its own view, with each project's team", async () => {
   const withTeam = projects.map(project => project.id === 2 ? { ...project, team: [{ id: 8, name: "Owner", owner: true }, { id: 7, name: "Member", owner: false }] } : project);
   vi.mocked(api).mockImplementation(async url => url.endsWith("/users") ? [] : withTeam);
   await act(async () => root.render(<MemoryRouter><ProjectsPage /></MemoryRouter>));
@@ -95,17 +95,16 @@ it("shows a collapsed group as a card that expands and remembers it, with each p
   expect(card.querySelector("h3")?.textContent).toBe("Safety Digital");
   expect(card.textContent).toContain("60%");
   expect(host.querySelectorAll(".project-card")).toHaveLength(1);
-  await act(async () => (host.querySelector('[aria-label="Expand Safety Digital"]') as HTMLButtonElement).click());
+  await act(async () => (host.querySelector('[aria-label="Open Safety Digital"]') as HTMLButtonElement).click());
   expect(host.querySelector(".pg-card")).toBeNull();
-  expect(host.querySelectorAll(".project-card")).toHaveLength(3);
-  expect(JSON.parse(localStorage.getItem("dtu-expanded-project-groups")!)).toEqual([10]);
+  expect(host.querySelector(".pf-header h1")?.textContent).toBe("Safety Digital");
+  expect(host.querySelectorAll(".project-card")).toHaveLength(2);
   expect(host.textContent).toContain("You're on this");
-  await act(async () => (host.querySelector('[aria-label="Collapse Safety Digital"]') as HTMLButtonElement).click());
+  await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "← All projects")!.click());
   expect(host.querySelector(".pg-card")).not.toBeNull();
 });
 
 it("opens each card's own system, falls back to its group's, and offers to add one when neither exists", async () => {
-  localStorage.setItem("dtu-expanded-project-groups", "[10]");
   const groupLinks = [{ id: 5, title: "CMMS", url: "https://cmms.sugidigital.org/" }];
   vi.mocked(api).mockImplementation(async url => url === "/api/staff/projects" ? [
     { ...projects[0], links: [{ id: 9, title: "Hattoo", url: "https://hattoo.example.com/" }], group_links: groupLinks },
@@ -113,6 +112,8 @@ it("opens each card's own system, falls back to its group's, and offers to add o
     { ...projects[2], links: [] }
   ] : []);
   await act(async () => root.render(<MemoryRouter><ProjectsPage /></MemoryRouter>));
+  const grouping = host.querySelector<HTMLSelectElement>('[aria-label="Project grouping"]')!;
+  await act(async () => { grouping.value = "individual"; grouping.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(host.querySelector(".project-card-quick-update")).toBeNull();
   const cards = [...host.querySelectorAll(".project-card")];
   const action = (name: string) => cards.find(card => card.textContent?.includes(name))!;
@@ -124,7 +125,7 @@ it("opens group and search links as filtered project lists", async () => {
   await act(async () => root.render(<MemoryRouter initialEntries={["/projects?group=10&search=red"]}><ProjectsPage /></MemoryRouter>));
   expect(host.querySelectorAll(".project-card")).toHaveLength(1);
   expect(host.querySelector(".project-card")?.textContent).toContain("Red Tag");
-  expect(host.querySelector('.pg-group-heading')?.textContent).toContain("80%");
+  expect(host.querySelector(".pf-numbers")?.textContent).toContain("60%");
 });
 
 it("presents related projects together and recalculates the group when a category is selected", async () => {

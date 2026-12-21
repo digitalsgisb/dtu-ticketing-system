@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "./db.js";
@@ -91,7 +92,7 @@ function saveGroup(req: AuthenticatedRequest, res: import("express").Response, i
     return res.status(409).json({ error: "A selected project already belongs to another group. Remove it from that group first." });
   }
   const groupId = db.transaction(() => {
-    const resultId = id ?? Number(db.prepare("INSERT INTO project_groups(name, summary) VALUES (?, ?)").run(name, summary).lastInsertRowid);
+    const resultId = id ?? Number(db.prepare("INSERT INTO project_groups(name, summary, qr_token) VALUES (?, ?, ?)").run(name, summary, crypto.randomBytes(18).toString("base64url")).lastInsertRowid);
     if (id !== undefined) {
       db.prepare("UPDATE project_groups SET name = ?, summary = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(name, summary, id);
       db.prepare("UPDATE projects SET group_id = NULL WHERE group_id = ?").run(id);

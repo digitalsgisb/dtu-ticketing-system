@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -53,7 +53,7 @@ export function GroupEditButton({ id, name, compact = false }: { id: number; nam
 }
 
 export function ProjectGroupSummary<T>({ entry }: { entry: ProjectEntry<T> }) {
-  return <div className="pg-group-heading"><div><span className="pg-eyebrow">Project group</span><h2>{entry.group?.name}</h2>{entry.group?.summary && <p>{entry.group.summary}</p>}<GroupSystemLinks links={entry.group?.links} groupName={entry.group?.name ?? ""} /><small>{entry.projects.length} of {entry.group?.total ?? entry.projects.length} projects shown · Average of recorded progress</small></div><div className="pg-group-position"><strong>{entry.progress == null ? "—" : `${entry.progress}%`}</strong>{entry.status && <Badge value={entry.status} />}</div></div>;
+  return <div className="pg-group-heading"><div><span className="pg-eyebrow">Portfolio</span><h2>{entry.group?.name}</h2>{entry.group?.summary && <p>{entry.group.summary}</p>}<GroupSystemLinks links={entry.group?.links} groupName={entry.group?.name ?? ""} /><small>{entry.projects.length} of {entry.group?.total ?? entry.projects.length} projects shown · Average of recorded progress</small></div><div className="pg-group-position"><strong>{entry.progress == null ? "—" : `${entry.progress}%`}</strong>{entry.status && <Badge value={entry.status} />}</div></div>;
 }
 
 const expandedStorageKey = "dtu-expanded-project-groups";
@@ -63,29 +63,18 @@ function readExpanded() {
 function storeExpanded(ids: Set<number>) {
   try { localStorage.setItem(expandedStorageKey, JSON.stringify([...ids])); } catch { /* per-viewer convenience only */ }
 }
-const morphEase = "pg-morph";
-/** Morph between card and full-width group with the browser's view transitions (instant where unsupported or reduced motion). */
-function morph(update: () => void) {
-  const doc = document as Document & { startViewTransition?: (callback: () => void) => { finished: Promise<void> } };
-  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)")?.matches;
-  if (!doc.startViewTransition || reduced) { update(); return; }
-  document.documentElement.classList.add(morphEase);
-  doc.startViewTransition(() => flushSync(update)).finished.finally(() => document.documentElement.classList.remove(morphEase));
-}
-const transitionName = (kind: string, id: number) => ({ viewTransitionName: `pg-${kind}-${id < 0 ? `n${-id}` : id}` }) as CSSProperties;
-
 /** A collapsed group, sized like a project card: a fanned stack of member photos, the group's position, and its main system. */
 function GroupCard<T extends GroupableProject>({ entry, imageFor, saving, onExpand }: { entry: ProjectEntry<T>; imageFor?: (project: T) => string | undefined; saving: boolean; onExpand: () => void }) {
   const group = entry.group!;
   const photos = entry.projects.flatMap(project => { const src = imageFor?.(project); return src ? [src] : []; }).slice(0, 3);
   const shown = entry.projects.length;
-  return <article className={`pg-card${saving ? " is-saving" : ""}`} style={transitionName("group", group.id)} aria-busy={saving}>
-    <button type="button" className={`pg-card-visual${photos.length ? " has-photos" : ""}`} onClick={onExpand} aria-label={`Show ${shown} ${shown === 1 ? "project" : "projects"} in ${group.name}`}>
-      {photos.length ? <span className="pg-card-stack" data-count={photos.length}>{photos.map((src, index) => <img key={src} src={src} alt="" style={{ "--i": index } as CSSProperties} />)}</span> : null}
+  return <article className={`pg-card${saving ? " is-saving" : ""}`} aria-busy={saving}>
+    <button type="button" className={`pg-card-visual${photos.length ? " has-photos" : ""}`} onClick={onExpand} aria-label={`Open ${group.name}, ${shown} ${shown === 1 ? "project" : "projects"}`}>
+      {photos.length ? <span className="pg-card-stack" data-count={photos.length}>{photos.map((src, index) => <img key={src} src={src} alt="" decoding="async" loading="lazy" style={{ "--i": index } as CSSProperties} />)}</span> : null}
       <span className="pg-card-count"><strong>{group.total}</strong>{group.total === 1 ? "project" : "projects"}</span>
     </button>
     <div className="pg-card-body">
-      <div className="pg-card-meta"><span className="pg-eyebrow">Project group</span>{entry.status && <Badge value={entry.status} />}</div>
+      <div className="pg-card-meta"><span className="pg-eyebrow">Portfolio</span>{entry.status && <Badge value={entry.status} />}</div>
       <h3>{group.name}</h3>
       {group.summary && <p className="pg-card-summary">{group.summary}</p>}
       <div className="pg-card-progress"><span>Average progress</span><strong>{entry.progress == null ? "—" : `${entry.progress}%`}</strong></div>
@@ -93,13 +82,13 @@ function GroupCard<T extends GroupableProject>({ entry, imageFor, saving, onExpa
       <ul className="pg-card-members" aria-label={`Projects in ${group.name}`}>{entry.projects.slice(0, 3).map(project => <li key={project.id}>{project.name}</li>)}{shown > 3 && <li className="is-more">+{shown - 3} more</li>}</ul>
     </div>
     <div className="pg-card-actions">
-      <div className="pg-card-row"><button type="button" className="pg-card-expand" onClick={onExpand} aria-label={`Expand ${group.name}`}>Show {shown === 1 ? "project" : `${shown} projects`} <span aria-hidden="true">+</span></button><GroupEditButton id={group.id} name={group.name} /></div>
+      <div className="pg-card-row"><button type="button" className="pg-card-expand" onClick={onExpand} aria-label={`Open ${group.name}`}>Open portfolio <span aria-hidden="true">→</span></button><GroupEditButton id={group.id} name={group.name} /></div>
       <GroupSystemLinks links={group.links} groupName={group.name} />
     </div>
   </article>;
 }
 
-export function GroupedProjectCollection<T extends GroupableProject>({ projects: loaded, definitions: loadedDefinitions, renderProject, gridClassName, grouped: controlled, onGroupingChange, controls = true, imageFor, startExpanded = false }: { projects: T[]; definitions?: GroupDefinition[]; renderProject: (project: T) => ReactNode; gridClassName: string; grouped?: boolean; onGroupingChange?: (grouped: boolean) => void; controls?: boolean; imageFor?: (project: T) => string | undefined; startExpanded?: boolean }) {
+export function GroupedProjectCollection<T extends GroupableProject>({ projects: loaded, definitions: loadedDefinitions, renderProject, gridClassName, grouped: controlled, onGroupingChange, controls = true, imageFor, startExpanded = false, onOpenGroup }: { projects: T[]; definitions?: GroupDefinition[]; renderProject: (project: T) => ReactNode; gridClassName: string; grouped?: boolean; onGroupingChange?: (grouped: boolean) => void; controls?: boolean; imageFor?: (project: T) => string | undefined; startExpanded?: boolean; /** Open a portfolio as its own view instead of expanding it in place. */ onOpenGroup?: (id: number) => void }) {
   const [localGrouped, setLocalGrouped] = useState(true);
   const [expanded, setExpanded] = useState<Set<number>>(() => startExpanded ? new Set() : readExpanded());
   const { overrides } = useGroupEditing();
@@ -114,16 +103,17 @@ export function GroupedProjectCollection<T extends GroupableProject>({ projects:
   const singles = entries.filter(entry => !entry.group).flatMap(entry => entry.projects);
   // Views filtered to one group, and the wallboard, always show their projects.
   const isOpen = (id: number) => startExpanded || expanded.has(id);
-  const toggle = (id: number) => morph(() => setExpanded(previous => { const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); storeExpanded(next); return next; }));
-  const slot = (project: T) => <div className="pg-project-slot" key={project.id} style={transitionName("project", project.id)}>{renderProject(project)}</div>;
+  // Opening is a plain state change: no view-transition snapshots of every card, so it stays instant on big portfolios.
+  const toggle = (id: number) => setExpanded(previous => { const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); storeExpanded(next); return next; });
+  const slot = (project: T) => <div className="pg-project-slot" key={project.id}>{renderProject(project)}</div>;
   return <div className="pg-collection">
     {controls && <div className="pg-view-controls"><span>{projects.length} projects · {entries.length} {grouped ? "entries" : "individual projects"}</span><label>View<select aria-label="Project grouping" value={grouped ? "grouped" : "individual"} onChange={event => { const next = event.target.value === "grouped"; setLocalGrouped(next); onGroupingChange?.(next); }}><option value="grouped">Group related projects</option><option value="individual">Individual projects</option></select></label></div>}
     {grouped ? <>
       <div className={`${gridClassName} pg-group-grid`}>{groupEntries.map(entry => {
         const group = entry.group!;
         const saving = group.id < 0 || groupSaveState(group.id, overrides) !== undefined;
-        if (!isOpen(group.id)) return <div className="pg-project-slot" key={entry.key}><GroupCard entry={entry} imageFor={imageFor} saving={saving} onExpand={() => toggle(group.id)} /></div>;
-        return <section className={`pg-group${saving ? " is-saving" : ""}`} key={entry.key} style={transitionName("group", group.id)} aria-busy={saving}>
+        if (onOpenGroup || !isOpen(group.id)) return <div className="pg-project-slot" key={entry.key}><GroupCard entry={entry} imageFor={imageFor} saving={saving} onExpand={() => onOpenGroup ? onOpenGroup(group.id) : toggle(group.id)} /></div>;
+        return <section className={`pg-group is-opening${saving ? " is-saving" : ""}`} key={entry.key} aria-busy={saving}>
           <div className="pg-group-top"><ProjectGroupSummary entry={entry} /><div className="pg-group-tools"><GroupEditButton id={group.id} name={group.name} />{!startExpanded && <button className="pg-collapse" aria-expanded="true" aria-label={`Collapse ${group.name}`} onClick={() => toggle(group.id)}>−</button>}</div></div>
           <div className="pg-group-body"><div className={gridClassName}>{entry.projects.map(slot)}</div></div>
         </section>;
@@ -135,7 +125,7 @@ export function GroupedProjectCollection<T extends GroupableProject>({ projects:
 
 export function ProjectGroupControls() {
   if (!useCanEditGroups()) return null;
-  return <button className="button button-secondary" onClick={() => openGroupEditor(null)}>Manage groups</button>;
+  return <button className="button button-secondary" onClick={() => openGroupEditor(null)}>Manage portfolios</button>;
 }
 
 export function ProjectGroupContext({ project: loaded, members: loadedMembers = [], briefing = false }: { project: GroupableProject; members?: any[]; briefing?: boolean }) {
@@ -144,8 +134,8 @@ export function ProjectGroupContext({ project: loaded, members: loadedMembers = 
   if (!project.group_id || !project.group_name) return null;
   const members = applyGroupOverrides(loadedMembers as GroupableProject[], overrides).filter(member => member.group_id === project.group_id);
   const saving = groupSaveState(project.group_id, overrides) !== undefined;
-  return <section className={`pg-context${saving ? " is-saving" : ""}`} aria-label="Project group" aria-busy={saving}>
-    <div className="pg-context-top"><div><span className="pg-eyebrow">Part of</span><Link to={`/projects?group=${project.group_id}`}><strong>{project.group_name} ↗</strong></Link></div><GroupEditButton id={project.group_id} name={project.group_name} compact /></div>
+  return <section className={`pg-context${saving ? " is-saving" : ""}`} aria-label="Portfolio" aria-busy={saving}>
+    <div className="pg-context-top"><div><span className="pg-eyebrow">Portfolio</span><Link to={`/projects?group=${project.group_id}`}><strong>{project.group_name} ↗</strong></Link></div><GroupEditButton id={project.group_id} name={project.group_name} compact /></div>
     {project.group_summary && <p>{project.group_summary}</p>}<GroupSystemLinks links={project.group_links} groupName={project.group_name} />
     {members.length > 0 && <nav aria-label="Projects in this group">{members.map(member => <Link key={member.id} aria-current={member.id === project.id ? "page" : undefined} to={`/${briefing ? "briefing" : "projects"}/${member.id}`}>{member.name}<small>{member.progress == null ? "—" : `${member.progress}%`}</small></Link>)}</nav>}
   </section>;
@@ -160,6 +150,7 @@ export function GroupEditorHost() {
       <span className="pg-toast-mark" aria-hidden="true" />
       <span className="pg-toast-message">{toast.message}</span>
       {toast.retry && <button type="button" onClick={() => { openGroupEditor(toast.retry!.groupId, toast.retry!.draft); dismissGroupToast(); }}>Try again</button>}
+      {toast.action && <button type="button" onClick={() => { toast.action!.run(); dismissGroupToast(); }}>{toast.action.label}</button>}
       {toast.tone !== "progress" && <button type="button" className="pg-toast-close" onClick={dismissGroupToast} aria-label="Dismiss message">×</button>}
     </div>, document.body)}
   </>;

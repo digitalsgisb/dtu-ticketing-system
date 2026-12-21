@@ -519,6 +519,46 @@ describe("DTU Control Centre API", () => {
     expect(storedIssue.reporter_email).toBeNull();
   });
 
+  it("gives a portfolio one QR label that its projects share, and lets a reporter pick the system", async () => {
+    const group = await request(app).post("/api/staff/monthly-review/groups").set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "QR Portfolio", summary: "", projectIds: [briefingProjectId] });
+    expect(group.status).toBe(201);
+    const added = await request(app).post("/api/staff/projects").set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "Line Display", departmentName: "Production", groupId: group.body.id });
+    expect(added.status).toBe(201);
+    expect((db.prepare("SELECT group_id FROM projects WHERE id = ?").get(added.body.id) as { group_id: number }).group_id).toBe(group.body.id);
+    const missingGroup = await request(app).post("/api/staff/projects").set("Cookie", cookie).set("x-csrf-token", csrf)
+      .send({ name: "Orphan Display", departmentName: "Production", groupId: 999999 });
+    expect(missingGroup.status).toBe(400);
+
+    const shared = await request(app).get(`/api/staff/projects/${added.body.id}/qr`).set("Cookie", cookie);
+    expect(shared.body).toMatchObject({ kind: "portfolio", portfolio: { id: group.body.id, name: "QR Portfolio", project_count: 2 } });
+    const direct = await request(app).get(`/api/staff/portfolios/${group.body.id}/qr`).set("Cookie", cookie);
+    expect(direct.body.url).toBe(shared.body.url);
+    const token = String(shared.body.url).split("/p/")[1];
+
+    const scanned = await request(app).get(`/api/public/projects/${token}`);
+    expect(scanned.body.portfolio.name).toBe("QR Portfolio");
+    expect(scanned.body.portfolio.projects.map((item: { id: number }) => item.id).sort()).toEqual([briefingProjectId, added.body.id].sort());
+    expect(JSON.stringify(scanned.body)).not.toContain("qr_token");
+
+    const report = (projectId?: number) => {
+      const call = request(app).post(`/api/public/projects/${token}/issues`)
+        .field("reporterName", "Line Lead").field("department", "Production")
+        .field("title", "Display frozen").field("description", "The line display froze during the shift.").field("urgency", "medium");
+      return projectId ? call.field("projectId", String(projectId)) : call;
+    };
+    expect((await report()).status).toBe(400);
+    expect((await report(424242)).status).toBe(400);
+    const filed = await report(added.body.id);
+    expect(filed.status).toBe(201);
+    expect((db.prepare("SELECT project_id FROM work_items WHERE ticket_no = ?").get(filed.body.ticketNo) as { project_id: number }).project_id).toBe(added.body.id);
+
+    await request(app).delete(`/api/staff/monthly-review/groups/${group.body.id}`).set("Cookie", cookie).set("x-csrf-token", csrf);
+    const own = await request(app).get(`/api/staff/projects/${added.body.id}/qr`).set("Cookie", cookie);
+    expect(own.body.kind).toBe("project");
+  });
+
   it("stores up to four titled system links for a project", async () => {
     const updated = await request(app).patch(`/api/staff/projects/${briefingProjectId}`)
       .set("Cookie", cookie).set("x-csrf-token", csrf)

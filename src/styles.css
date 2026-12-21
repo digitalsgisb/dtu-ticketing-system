@@ -610,6 +610,15 @@ input[type=range] { padding:0; box-shadow:none; border:0; }
 .project-context { border-radius:12px; background:linear-gradient(110deg,#0f3142,#17606a); color:white; padding:18px; margin-bottom:22px; display:grid; gap:3px; }
 .project-context span { color:#72cfc8; font:700 10px ui-monospace,monospace; }
 .project-context strong { font-size:17px; }
+.public-project-picker { border:0; padding:0; margin:0; display:grid; gap:10px; }
+.public-project-picker legend { font-weight:700; margin-bottom:10px; }
+.public-project-picker > div { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:8px; }
+.public-project-picker label { position:relative; display:grid; gap:2px; padding:12px 14px; border-radius:12px; border:1.5px solid #d7e1e8; background:#fff; cursor:pointer; transition:border-color .12s, background .12s, box-shadow .12s; }
+.public-project-picker label:hover { border-color:#17606a; }
+.public-project-picker label.is-chosen { border-color:#17606a; background:#eef8f7; box-shadow:0 0 0 3px rgba(23,96,106,.14); }
+.public-project-picker input { position:absolute; opacity:0; inset:0; margin:0; cursor:pointer; }
+.public-project-picker label:has(input:focus-visible) { outline:2px solid #17606a; outline-offset:2px; }
+.public-project-picker small { color:#5d7080; }
 .project-context small { color:#9dc0c9; }
 .public-footer { text-align:center; padding:30px; color:#8ca0a9; font-size:11px; }
 .success-card { width:min(570px,calc(100% - 30px)); margin:90px auto; text-align:center; display:grid; justify-items:center; }

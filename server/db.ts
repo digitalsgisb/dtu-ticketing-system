@@ -480,6 +480,14 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_groups (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
 ensureColumn("projects", "group_id", "INTEGER REFERENCES project_groups(id) ON DELETE SET NULL");
+// A portfolio has one QR code for every project in it, so it carries its own public token.
+ensureColumn("project_groups", "qr_token", "TEXT");
+{
+  const missing = db.prepare("SELECT id FROM project_groups WHERE qr_token IS NULL").all() as { id: number }[];
+  const setToken = db.prepare("UPDATE project_groups SET qr_token = ? WHERE id = ?");
+  missing.forEach(({ id }) => setToken.run(crypto.randomBytes(18).toString("base64url"), id));
+}
+db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_project_groups_qr_token ON project_groups(qr_token)");
 db.exec("CREATE INDEX IF NOT EXISTS idx_projects_group ON projects(group_id)");
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

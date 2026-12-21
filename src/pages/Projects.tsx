@@ -1,17 +1,18 @@
 import { CategoryBox } from "../components/CategoryBox";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
 import { useAuth } from "../auth";
-import { PlusIcon, SearchIcon } from "../components/Icons";
+import { PencilIcon, PlusIcon, QrIcon, SearchIcon } from "../components/Icons";
 import { Badge, Empty, ErrorNotice, Loading, Modal, PageHeader } from "../components/UI";
 import { useI18n } from "../i18n";
 import { useLiveRefresh } from "../live";
 import { TaskProgress } from "../components/TaskProgress";
 
 import { GroupedProjectCollection, GroupSystemLinks, ProjectGroupControls } from "../components/ProjectGroups";
-import { applyGroupOverrides, useGroupEditing } from "../groupEditing";
-import { flattenProjectGroups, type GroupLink } from "../projectGroups";
+import { applyGroupOverrides, notify, openGroupEditor, useGroupEditing } from "../groupEditing";
+import { definitionsFromProjects, flattenProjectGroups, groupProjectItems, type GroupLink } from "../projectGroups";
+import { QrModal } from "./ProjectDetail";
 
 const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
 const projectStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"], ["cancelled", "Cancelled"]] as const;
@@ -27,6 +28,8 @@ export function ProjectsPage() {
   const { t } = useI18n();
   const { user } = useAuth();
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const [qr, setQr] = useState<any>(null);
   const groupFilter = params.get("group");
   const [grouped, setGrouped] = useState(true);
   const saved = useMemo(() => savedProjectPreferences(), []);
@@ -38,7 +41,8 @@ export function ProjectsPage() {
   const [deadlineFilter, setDeadlineFilter] = useState(saved.deadlineFilter || "all");
   const [sort, setSort] = useState(saved.sort || "updated_desc");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState<ProjectDraft | true | false>(false);
+  const [creating, setCreating] = useState<any[]>([]);
   const load = () => api<any[]>("/api/staff/projects").then(setProjects);
 
   useEffect(() => { void load(); void api<any[]>("/api/staff/users").then(setUsers); }, []);
@@ -89,6 +93,28 @@ export function ProjectsPage() {
 
   if (!projects) return <Loading />;
 
+  const portfolios = definitionsFromProjects(projects);
+  const portfolioEntry = groupFilter ? groupProjectItems(projects.filter(project => String(project.group_id) === groupFilter))[0] : undefined;
+  const portfolio = portfolioEntry?.group;
+  /** Put the new project on screen straight away (greyed until the server numbers it), then swap in the real one. */
+  const createProject = (draft: ProjectDraft) => {
+    const tempId = -Date.now();
+    const group = portfolios.find(item => String(item.id) === draft.groupId);
+    const owner = users.find(item => String(item.id) === draft.ownerId);
+    const temp = { id: tempId, pending: true, project_no: "New", name: draft.name, description: draft.description, department_name: draft.departmentName, owner_id: owner?.id ?? null, owner_name: owner?.name ?? null,
+      status: "planned", priority: draft.priority, due_date: draft.dueDate || null, progress: 0, team: owner ? [{ id: owner.id, name: owner.name, owner: true }] : [], links: [], open_count: 0,
+      group_id: group?.id ?? null, group_name: group?.name ?? null, group_summary: group?.summary ?? null, group_links: group?.links ?? [], group_total: (group?.project_ids?.length ?? 0) + 1, updated_at: new Date().toISOString() };
+    setShowCreate(false);
+    setCreating(current => [temp, ...current]);
+    api<{ id: number }>("/api/staff/projects", json("POST", { name: draft.name, description: draft.description, departmentName: draft.departmentName, priority: draft.priority,
+      ownerId: draft.ownerId ? Number(draft.ownerId) : null, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
+      .then(() => load())
+      .then(() => notify("success", `${draft.name} added${group ? ` to ${group.name}` : ""}`))
+      .catch(err => notify("error", `${draft.name} was not created. ${(err as Error).message}`, { label: "Try again", run: () => setShowCreate(draft) }))
+      .finally(() => setCreating(current => current.filter(item => item.id !== tempId)));
+  };
+  const shown = creating.length ? [...creating.filter(item => !groupFilter || String(item.group_id) === groupFilter), ...filtered] : filtered;
+
   const canCreateProject = user?.role === "admin" || user?.role === "lead";
   const rememberProjectContext = () => {
     sessionStorage.setItem(projectNavigationKey, JSON.stringify({
@@ -100,11 +126,15 @@ export function ProjectsPage() {
 
   return (
     <div className="projects-page">
-      <PageHeader
+      {portfolio ? <PortfolioHeader portfolio={portfolio} progress={portfolioEntry?.progress ?? null} canCreate={canCreateProject}
+        onBack={() => navigate("/projects")}
+        onQr={() => void api(`/api/staff/portfolios/${portfolio.id}/qr`).then(setQr).catch(err => notify("error", `QR label could not be made. ${(err as Error).message}`))}
+        onAdd={() => setShowCreate({ ...emptyProjectDraft, groupId: String(portfolio.id) })} />
+      : <PageHeader
         eyebrow="Portfolio"
         title={t("projects")}
         actions={<><ProjectGroupControls />{canCreateProject ? <button className="button button-primary" onClick={() => setShowCreate(true)}><PlusIcon />{t("newProject")}</button> : null}</>}
-      />
+      />}
       <div className="pj-toolbar">
         <div className="search-box pj-search"><SearchIcon /><input aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search" /></div>
         <button type="button" className="pj-filter-toggle" aria-expanded={mobileFiltersOpen} aria-controls="pj-filters" onClick={() => setMobileFiltersOpen(open => !open)}>
@@ -121,12 +151,17 @@ export function ProjectsPage() {
           {hasActiveFilters && <button type="button" onClick={resetFilters}>Clear</button>}
         </div>
       </div>
-      {groupFilter && <Link className="text-link" to="/projects">← All project groups</Link>}
-      {filtered.length ? <GroupedProjectCollection projects={filtered} grouped={grouped} onGroupingChange={setGrouped} gridClassName="project-grid" startExpanded={Boolean(groupFilter)} imageFor={(project: any) => project.latest_image_id ? `/api/staff/projects/progress-images/${project.latest_image_id}` : undefined} renderProject={project => {
+      {groupFilter && !portfolio && <Link className="text-link" to="/projects">← All projects</Link>}
+      {shown.length ? <GroupedProjectCollection projects={shown} grouped={grouped && !groupFilter} onGroupingChange={setGrouped} controls={!groupFilter} gridClassName="project-grid" onOpenGroup={id => navigate(`/projects?group=${id}`)} imageFor={(project: any) => project.latest_image_id ? `/api/staff/projects/progress-images/${project.latest_image_id}` : undefined} renderProject={project => {
         const displayedProgress = projectProgress(project);
+        if (project.pending) return <article className="project-card is-pending" key={project.id} aria-busy="true"><div className="project-card-main">
+          <div className="project-card-image"><div><span>Creating…</span></div></div>
+          <div className="project-card-content"><div className="project-card-top"><span className="mono">New</span><Badge value={project.status} /></div><div><h2>{project.name}</h2><p>{project.description || "No project description yet."}</p></div>
+            <div className="project-progress"><div><span>{t("progress")}</span><strong>0%</strong></div><div className="bar"><i style={{ width: 0 }} /></div></div></div>
+        </div></article>;
         return <article className="project-card" key={project.id}>
           <Link to={`/projects/${project.id}`} className="project-card-main" onClick={rememberProjectContext}>
-          <div className="project-card-image">{project.latest_image_id ? <img src={`/api/staff/projects/progress-images/${project.latest_image_id}`} alt={`Latest progress for ${project.name}`} /> : <div><span>{project.project_no}</span><small>Add a photo with a progress update</small></div>}</div>
+          <div className="project-card-image">{project.latest_image_id ? <img src={`/api/staff/projects/progress-images/${project.latest_image_id}`} alt={`Latest progress for ${project.name}`} decoding="async" loading="lazy" /> : <div><span>{project.project_no}</span><small>Add a photo with a progress update</small></div>}</div>
           <div className="project-card-content">
             <div className="project-card-top"><span className="mono">{project.project_no}</span><Badge value={project.status} /></div>
             <div><h2>{project.name}</h2><p>{project.description || "No project description yet."}</p></div>
@@ -138,8 +173,9 @@ export function ProjectsPage() {
           <div className="project-card-category"><span>Category</span><CategoryBox id={project.id} name={project.name} category={project.reporting_category} onSaved={load} /></div>
           <ProjectCardSystem project={project} onOpenProject={rememberProjectContext} />
         </article>;
-      }} /> : <Empty title="No matching projects" />}
-      {showCreate && <ProjectCreateModal users={users} onClose={() => setShowCreate(false)} onCreated={() => { setShowCreate(false); void load(); }} />}
+      }} /> : portfolio && canCreateProject ? <Empty title="No projects here yet" body="Use Add project to start one in this portfolio." /> : <Empty title="No matching projects" />}
+      {showCreate && <ProjectCreateModal users={users} portfolios={portfolios} draft={showCreate === true ? undefined : showCreate} onClose={() => setShowCreate(false)} onCreate={createProject} />}
+      {qr && <QrModal qr={qr} onClose={() => setQr(null)} />}
     </div>
   );
 }
@@ -154,20 +190,36 @@ function ProjectCardSystem({ project, onOpenProject }: { project: any; onOpenPro
   return <Link to={`/projects/${project.id}#system-links`} className="project-card-system-empty" onClick={onOpenProject}>No system link yet · <span>Add one</span></Link>;
 }
 
-function ProjectCreateModal({ users, onClose, onCreated }: { users: any[]; onClose: () => void; onCreated: () => void }) {
+type ProjectDraft = { name: string; description: string; departmentName: string; ownerId: string; priority: string; dueDate: string; groupId: string };
+const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentName: "", ownerId: "", priority: "medium", dueDate: "", groupId: "" };
+
+/** A portfolio's own page header: its numbers, its one QR label, and the way to add a project straight into it. */
+function PortfolioHeader({ portfolio, progress, canCreate, onBack, onQr, onAdd }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; onBack: () => void; onQr: () => void; onAdd: () => void }) {
+  return <header className="pf-header">
+    <button type="button" className="briefing-back-link" onClick={onBack}>← All projects</button>
+    <div className="pf-top">
+      <div className="pf-title"><span className="pg-eyebrow">Portfolio</span><h1>{portfolio.name}</h1>{portfolio.summary && <p>{portfolio.summary}</p>}</div>
+      <div className="pf-numbers"><div><strong>{progress == null ? "—" : `${progress}%`}</strong><small>Average</small></div><div><strong>{portfolio.total}</strong><small>{portfolio.total === 1 ? "Project" : "Projects"}</small></div></div>
+    </div>
+    <div className="pf-actions">
+      {canCreate && <button type="button" className="button button-primary" onClick={onAdd}><PlusIcon />Add project</button>}
+      <button type="button" className="button button-secondary" onClick={onQr}><QrIcon />Portfolio QR</button>
+      {canCreate && <button type="button" className="button button-secondary" onClick={() => openGroupEditor(portfolio.id)}><PencilIcon />Edit portfolio</button>}
+      <GroupSystemLinks links={portfolio.links} groupName={portfolio.name} />
+    </div>
+  </header>;
+}
+
+function ProjectCreateModal({ users, portfolios, draft, onClose, onCreate }: { users: any[]; portfolios: Array<{ id: number; name: string }>; draft?: ProjectDraft; onClose: () => void; onCreate: (draft: ProjectDraft) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ name: "", description: "", departmentName: "", ownerId: "", priority: "medium", dueDate: "" });
-  const [error, setError] = useState("");
-  const submit = async (e: FormEvent) => {
-    e.preventDefault(); setError("");
-    try {
-      await api("/api/staff/projects", json("POST", { ...form, ownerId: form.ownerId ? Number(form.ownerId) : null, dueDate: form.dueDate || null }));
-      onCreated();
-    } catch (err) { setError((err as Error).message); }
+  const [form, setForm] = useState<ProjectDraft>(() => draft ?? emptyProjectDraft);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onCreate(form);
   };
-  return <Modal title={t("newProject")} onClose={onClose}>
+  const portfolioName = portfolios.find(item => String(item.id) === form.groupId)?.name;
+  return <Modal title={portfolioName ? `New project in ${portfolioName}` : t("newProject")} onClose={onClose}>
     <form className="form-stack" onSubmit={submit}>
-      <ErrorNotice message={error} />
       <label>{t("title")}<input required minLength={3} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
       <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
       <div className="form-grid">
@@ -175,6 +227,7 @@ function ProjectCreateModal({ users, onClose, onCreated }: { users: any[]; onClo
         <label>{t("owner")}<select value={form.ownerId} onChange={e => setForm({ ...form, ownerId: e.target.value })}><option value="">Unassigned</option>{users.filter(u => u.active).map(u => <option value={u.id} key={u.id}>{u.name}</option>)}</select></label>
         <label>{t("priority")}<select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label>
         <label>{t("dueDate")}<input type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
+        {portfolios.length > 0 && <label>Portfolio<select value={form.groupId} onChange={e => setForm({ ...form, groupId: e.target.value })}><option value="">None</option>{portfolios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       </div>
       <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary">{t("create")}</button></div>
     </form>

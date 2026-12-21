@@ -66,3 +66,31 @@
   .pj-pill, .pj-toolbar .pj-search, .project-card, .project-card-image img, .project-detail-stage { transition: none; animation: none; }
   .project-card:hover { transform: none; }
 }
+
+/* A portfolio opened as its own view: name and numbers, then its actions. */
+.pf-header { display: grid; gap: 16px; margin-bottom: 22px; }
+.pf-header .briefing-back-link { justify-self: start; }
+.pf-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+.pf-title { min-width: 0; }
+.pf-title h1 { margin: 6px 0 6px; color: var(--navy); font-size: clamp(28px, 3vw, 42px); font-weight: 750; letter-spacing: -.035em; line-height: 1.1; overflow-wrap: anywhere; }
+.pf-title p { max-width: 640px; margin: 0; color: var(--muted); white-space: pre-wrap; }
+.pf-numbers { flex-shrink: 0; display: flex; gap: 10px; }
+.pf-numbers > div { display: grid; justify-items: end; min-width: 92px; padding: 12px 16px; border: 1px solid rgba(255, 255, 255, .8); border-radius: 16px; background: linear-gradient(140deg, rgba(255, 255, 255, .86), rgba(236, 247, 245, .6)); box-shadow: inset 0 1px 0 #fff, 0 10px 24px rgba(8, 44, 56, .07); -webkit-backdrop-filter: blur(16px) saturate(170%); backdrop-filter: blur(16px) saturate(170%); }
+.pf-numbers strong { color: #0f7d74; font-size: 30px; font-weight: 750; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.pf-numbers small { color: #7a8e98; font-size: 11px; font-weight: 650; }
+.pf-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pf-actions .button { display: inline-flex; align-items: center; gap: 7px; }
+.pf-actions .button svg { width: 16px; height: 16px; }
+.pf-actions .pg-systems { margin: 0 0 0 auto; }
+
+.project-card.is-pending { opacity: .6; pointer-events: none; }
+.project-card.is-pending .project-card-image > div { animation: pd-pulse-bg 1.1s ease-in-out infinite; }
+@keyframes pd-pulse-bg { 50% { opacity: .55; } }
+
+@media (max-width: 650px) {
+  .pf-top { flex-direction: column; align-items: stretch; gap: 14px; }
+  .pf-numbers > div { flex: 1; justify-items: start; }
+  .pf-actions .button { flex: 1 1 auto; justify-content: center; }
+  .pf-actions .pg-systems { margin: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { .project-card.is-pending .project-card-image > div { animation: none; } }

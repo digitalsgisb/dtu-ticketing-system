@@ -69,10 +69,16 @@ export function MonthlyReviewPage() {
   const groupNames = new Map((data?.groups ?? []).map(group => [group.id, group.name]));
   const pool = (source ?? []).filter(p => `${p.group_id ? groupNames.get(p.group_id) || "" : ""} ${p.name || p.title} ${p.project_no || ""} ${p.request_no || ""} ${p.department_name} ${p.owner_name || p.requester_name || ""}`.toLowerCase().includes(search.toLowerCase()));
   const items = pool.filter(p => category === "all" || p.reporting_category === category);
+  /** Recategorise at once in every list on the page; roll back if the server refuses. */
   const saveCategory = async (item: Item, value: string) => {
+    const kind = tab === "requests" ? "request" : "project";
+    const before = loadedData;
+    const requestLists = new Set(["requests", "requestPortfolio"]);
+    setData(current => current && Object.fromEntries(Object.entries(current).map(([key, list]) => [key, Array.isArray(list) && key !== "groups" && requestLists.has(key) === (kind === "request")
+      ? list.map((entry: any) => entry?.id === item.id ? { ...entry, reporting_category: value } : entry) : list])) as typeof current);
     setSaving(true);
-    try { await api("/api/staff/monthly-review/category", json("PATCH", { kind: tab === "requests" ? "request" : "project", id: item.id, category: value })); await load(); }
-    catch (err) { setError((err as Error).message); }
+    try { await api("/api/staff/monthly-review/category", json("PATCH", { kind, id: item.id, category: value })); await load(); }
+    catch (err) { setData(before); setError((err as Error).message); }
     finally { setSaving(false); }
   };
   const label = new Intl.DateTimeFormat("en-MY", { month: "long", year: "numeric" }).format(new Date(`${month}-01T12:00:00+08:00`));

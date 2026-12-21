@@ -116,3 +116,8 @@
   .dtu-day > i, .dtu-log-note, .dtu-severity { transition: none; }
   .dtu-log-confirmation { animation: none; }
 }
+
+/* Inside the log popup: no panel chrome, just the log. */
+.dtu-log.is-embedded { padding: 0; border: 0; background: none; box-shadow: none; }
+.dtu-log-top { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.dtu-entry.is-pending { opacity: .6; }
