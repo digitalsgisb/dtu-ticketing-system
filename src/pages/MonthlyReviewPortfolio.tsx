@@ -1,9 +1,6 @@
-import { CategoryBox } from "../components/CategoryBox";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
 import { formatDate } from "../api";
-import { Badge, Empty } from "../components/UI";
 import type { Item } from "./MonthlyReview";
 import { saveGroup, ungroupGroup, type GroupDraft } from "../groupEditing";
 import "./monthly-review.css";
@@ -12,52 +9,6 @@ export type ProjectGroup = { id: number; name: string; summary: string; project_
 type GroupLinkSlot = { title: string; url: string };
 const groupLinkSlotCount = 4;
 const groupLinkSlots = (links: GroupLinkSlot[] = []): GroupLinkSlot[] => [...links.slice(0, groupLinkSlotCount).map(({ title, url }) => ({ title, url })), ...Array.from({ length: Math.max(0, groupLinkSlotCount - links.length) }, () => ({ title: "", url: "" }))];
-export type PortfolioSelection = { kind: "project" | "group"; id: number };
-type PortfolioRow = { key: string; name: string; summary: string; category: string; department: string; progress: number | null; status: string | null; members: Item[]; group?: ProjectGroup };
-
-export function portfolioRows(items: Item[], groups: ProjectGroup[], grouped: boolean): PortfolioRow[] {
-  items = [...items].sort((a, b) => (b.project_no || "").localeCompare(a.project_no || "", undefined, { numeric: true, sensitivity: "base" }) || b.id - a.id);
-  const single = (item: Item): PortfolioRow => ({ key: `p-${item.id}`, name: item.name || "Untitled project", summary: item.description || item.current_update || "", category: item.reporting_category || "Other", department: item.department_name, progress: item.progress, status: item.status, members: [item] });
-  if (!grouped) return items.map(single);
-  const groupMap = new Map(groups.map(group => [group.id, group]));
-  const result: PortfolioRow[] = [];
-  const added = new Set<number>();
-  for (const item of items) {
-    const group = item.group_id ? groupMap.get(item.group_id) : undefined;
-    if (!group) { result.push(single(item)); continue; }
-    if (added.has(group.id)) continue;
-    added.add(group.id);
-    const members = items.filter(project => project.group_id === group.id);
-    const recorded = members.filter(project => project.progress != null);
-    const statuses = new Set(members.map(project => project.status));
-    result.push({ key: `g-${group.id}`, name: group.name, summary: group.summary || members.map(project => project.name).join(" · "),
-      category: [...new Set(members.map(project => project.reporting_category || "Other"))].join(" · "),
-      department: [...new Set(members.map(project => project.department_name))].join(" · "),
-      progress: recorded.length ? Math.round(recorded.reduce((sum, project) => sum + project.progress!, 0) / recorded.length) : null,
-      status: statuses.size === 1 ? members[0].status : "mixed", members, group });
-  }
-  return result;
-}
-
-function ProgressValue({ value }: { value: number | null }) {
-  return value == null ? <span className="mr-unrecorded">Unrecorded</span> : <div className="mr-table-progress"><strong>{value}%</strong><span><i style={{ width: `${Math.max(0, Math.min(100, value))}%` }} /></span></div>;
-}
-
-export function ProjectOverviewTable({ items, groups, onOpen }: { items: Item[]; groups: ProjectGroup[]; onOpen: (selection: PortfolioSelection) => void }) {
-  const [grouped, setGrouped] = useState(true);
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const rows = portfolioRows(items, groups, grouped);
-  const row = (entry: PortfolioRow, number: string, child = false) => <tr key={`${number}-${entry.key}`} className={entry.group ? "mr-group-row" : child ? "mr-child-row" : ""} onClick={event => { event.currentTarget.querySelector<HTMLButtonElement>(".mr-project-name")?.focus(); onOpen({ kind: entry.group ? "group" : "project", id: entry.group?.id ?? entry.members[0].id }); }}>
-    <td className="mr-row-number">{number}</td><td><div className="mr-table-name">{entry.group && <button className="mr-expand-group" aria-label={`${expanded.has(entry.group.id) ? "Collapse" : "Expand"} ${entry.name}`} aria-expanded={expanded.has(entry.group.id)} onClick={event => { event.stopPropagation(); const id = entry.group!.id; setExpanded(previous => { const next = new Set(previous); next.has(id) ? next.delete(id) : next.add(id); return next; }); }}>{expanded.has(entry.group.id) ? "−" : "+"}</button>}<button className="mr-project-name" onClick={event => { event.stopPropagation(); onOpen({ kind: entry.group ? "group" : "project", id: entry.group?.id ?? entry.members[0].id }); }}>{entry.name}</button></div><small>{entry.group ? `Group · ${entry.members.length} of ${entry.group.project_ids.length} projects shown` : entry.members[0].project_no}</small></td>
-    <td>{entry.group ? entry.category : <CategoryBox id={entry.members[0].id} name={entry.name} category={entry.members[0].reporting_category} />}</td><td>{entry.department}</td><td><p className="mr-table-summary">{entry.summary || "No summary added yet."}</p></td><td><ProgressValue value={entry.progress} />{entry.group && <small>{entry.members.filter(project => project.progress != null).length}/{entry.members.length} recorded</small>}</td><td>{entry.status ? <Badge value={entry.status} /> : <span className="mr-unrecorded">Unrecorded</span>}</td>
-  </tr>;
-  return <section className="mr-overview-table" aria-label="Project overview">
-    <div className="mr-table-tools"><span>{items.length} projects · {rows.length} {grouped ? "overview rows" : "individual rows"}</span><label>Display<select aria-label="Overview grouping" value={grouped ? "grouped" : "individual"} onChange={event => setGrouped(event.target.value === "grouped")}><option value="grouped">Combine project groups</option><option value="individual">Individual projects</option></select></label></div>
-    {items.length ? <div className="mr-table-scroll"><table aria-label="Project overview table"><thead><tr>{["No.", "Project name", "Category", "Department", "Summary", "Progress", "Status"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead><tbody>{rows.flatMap((entry, index) => [row(entry, String(index + 1)), ...(entry.group && expanded.has(entry.group.id) ? portfolioRows(entry.members, [], false).map((member, childIndex) => row(member, `${index + 1}.${childIndex + 1}`, true)) : [])])}</tbody></table></div> : <Empty title="No projects match this overview" />}
-    <p className="mr-table-note">Newest project numbers first. Groups take the position of their newest child. Select a project name for details, photos, and links. Group progress is the equal-weight average of recorded progress for the projects shown; mixed statuses are labeled Mixed.</p>
-  </section>;
-}
-
 export function PortfolioDialog({ title, children, onClose, variant, closing = false }: { title: string; children: ReactNode; onClose: () => void; variant?: "glass"; closing?: boolean }) {
   const headingId = useId();
   const dialog = useRef<HTMLElement>(null);
@@ -93,31 +44,6 @@ export function ProjectLinks({ projects }: { projects: Item[] }) {
     return [{ ...link, projectName: project.name }];
   }));
   return <section className="mr-detail-section"><h3>Project links</h3>{links.length ? <div className="mr-detail-links">{links.map((link, index) => <a key={`${link.id}-${index}`} href={link.url} target="_blank" rel="noopener noreferrer"><strong>{link.title} ↗</strong>{projects.length > 1 && <span>{link.projectName}</span>}<small>{link.url}</small></a>)}</div> : <p className="muted">No system link has been added yet. You can add links in the full project record.</p>}</section>;
-}
-
-export function ProjectDetailsDialog({ selection, portfolio, groups, onSelect, onClose }: { selection: PortfolioSelection; portfolio: Item[]; groups: ProjectGroup[]; onSelect: (selection: PortfolioSelection) => void; onClose: () => void }) {
-  const project = selection.kind === "project" ? portfolio.find(item => item.id === selection.id) : undefined;
-  const group = selection.kind === "group" ? groups.find(item => item.id === selection.id) : undefined;
-  const members = group ? portfolio.filter(item => item.group_id === group.id) : [];
-  const parent = project?.group_id ? groups.find(item => item.id === project.group_id) : undefined;
-  const aggregate = group ? portfolioRows(members, groups, true)[0] : undefined;
-  return <PortfolioDialog title={project?.name || group?.name || "Project details"} onClose={onClose}>
-    {!project && !group ? <Empty title="This project or group is no longer available" /> : project ? <>
-      <div className="mr-detail-position"><span>Live project details</span><Badge value={project.status} />{parent && <button onClick={() => onSelect({ kind: "group", id: parent.id })}>← {parent.name}</button>}</div>
-      <dl className="mr-detail-facts"><div><dt>Project no.</dt><dd>{project.project_no}</dd></div><div><dt>Category</dt><dd>{project.reporting_category}</dd></div><div><dt>Department</dt><dd>{project.department_name}</dd></div><div><dt>Owner</dt><dd>{project.owner_name || "Unassigned"}</dd></div><div><dt>Start</dt><dd>{formatDate(project.start_date)}</dd></div><div><dt>Target</dt><dd>{formatDate(project.due_date)}</dd></div></dl>
-      <section className="mr-detail-section"><h3>Delivery progress</h3><ProgressValue value={project.progress} /></section>
-      <section className="mr-detail-section"><h3>Project summary</h3><p>{project.description || "No project description has been added."}</p></section>
-      <section className="mr-detail-section"><h3>Latest progress</h3><p>{project.current_update || "No progress update has been published yet."}</p></section>
-      <section className="mr-detail-section"><h3>Next action</h3><p>{project.next_action || "No next action recorded."}</p></section>
-      <ProjectPhotos projects={[project]} /><ProjectLinks projects={[project]} /><Link className="button button-secondary" to={`/projects/${project.id}`}>Open full project record ↗</Link>
-    </> : <>
-      <div className="mr-detail-position"><span>Project group · {members.length} projects</span>{aggregate?.status && <Badge value={aggregate.status} />}</div>
-      <p className="mr-group-description">{group!.summary || "Related projects presented together."}</p>
-      <section className="mr-detail-section"><h3>Combined progress</h3><ProgressValue value={aggregate?.progress ?? null} /><p className="mr-table-note">Equal-weight average of current recorded progress across all child projects. Each project keeps its own status and history.</p></section>
-      <section className="mr-detail-section"><h3>Projects inside {group!.name}</h3><div className="mr-group-children">{members.map(item => <button key={item.id} onClick={() => onSelect({ kind: "project", id: item.id })}><span><strong>{item.name}</strong><small>{item.department_name} · {item.reporting_category}</small></span><ProgressValue value={item.progress} /><Badge value={item.status} /><span>↗</span></button>)}</div></section>
-      <ProjectPhotos projects={members} /><ProjectLinks projects={members} />
-    </>}
-  </PortfolioDialog>;
 }
 
 export function ProjectGroupManager({ portfolio, groups, focusGroupId = null, initialDraft, onClose, closing = false }: { portfolio: Item[]; groups: ProjectGroup[]; focusGroupId?: number | null; initialDraft?: GroupDraft; onClose: () => void; closing?: boolean }) {

@@ -1015,6 +1015,33 @@ describe("DTU Control Centre API", () => {
     } finally { db.prepare('DELETE FROM projects WHERE id IN (?, ?, ?)').run(id, planned, quiet); }
   });
 
+  it("saves roadmap items for the monthly review, checks their dates and links, and keeps them to admins and leads", async () => {
+    const send = (method: "post" | "patch" | "delete", url: string, body?: object, who = cookie, token = csrf) =>
+      request(app)[method](`/api/staff/monthly-review${url}`).set("Cookie", who).set("x-csrf-token", token).send(body);
+    const created = await send("post", "/roadmap", { title: "  Integrate System Monitor  ", startDate: "2026-12-07", endDate: "2027-01-15", projectId: briefingProjectId });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ title: "Integrate System Monitor", start_date: "2026-12-07", end_date: "2027-01-15", state: "planned", project_id: briefingProjectId, group_id: null });
+    const id = created.body.id;
+    try {
+      // A drag sends only the dates; everything else stays.
+      const moved = await send("patch", `/roadmap/${id}`, { startDate: "2026-12-14", endDate: "2027-01-22" });
+      expect(moved.body).toMatchObject({ title: "Integrate System Monitor", start_date: "2026-12-14", end_date: "2027-01-22", project_id: briefingProjectId });
+      const milestone = await send("patch", `/roadmap/${id}`, { endDate: null, state: "done" });
+      expect(milestone.body).toMatchObject({ end_date: null, state: "done" });
+      expect((await send("patch", `/roadmap/${id}`, { endDate: "2026-12-01" })).body.error).toBe("The end date must be on or after the start date");
+      expect((await send("post", "/roadmap", { title: "Bad date", startDate: "2026-02-30" })).status).toBe(400);
+      expect((await send("post", "/roadmap", { title: "Lost link", startDate: "2026-12-01", groupId: 999999 })).body.error).toBe("That portfolio no longer exists");
+      expect((await send("post", "/roadmap", { title: "Both", startDate: "2026-12-01", projectId: briefingProjectId, groupId: 1 })).status).toBe(400);
+      expect((await send("patch", "/roadmap/999999", { title: "Missing" })).status).toBe(404);
+      const report = await request(app).get("/api/staff/monthly-review?month=2026-12").set("Cookie", cookie);
+      expect(report.body.roadmap.find((item: { id: number }) => item.id === id)).toMatchObject({ title: "Integrate System Monitor", state: "done" });
+      expect((await send("post", "/roadmap", { title: "Member try", startDate: "2026-12-01" }, managedCookie, managedCsrf)).status).toBe(403);
+      expect((await send("delete", `/roadmap/${id}`, undefined, managedCookie, managedCsrf)).status).toBe(403);
+      expect((await send("delete", `/roadmap/${id}`)).status).toBe(200);
+      expect(db.prepare("SELECT id FROM roadmap_items WHERE id = ?").get(id)).toBeUndefined();
+    } finally { db.prepare("DELETE FROM roadmap_items WHERE id = ?").run(id); }
+  });
+
   it("binds system links to a project group, shows them to staff only, and removes them on ungroup", async () => {
     const projectIds = [1, 2].map(number => Number(db.prepare(`INSERT INTO projects(project_no, name, department_name, qr_token, progress, status)
       VALUES (?, ?, 'Maintenance', ?, 50, 'in_progress')`).run(`PRJ-GLINK-${number}`, `CMMS child ${number}`, `group-link-token-${number}`).lastInsertRowid));

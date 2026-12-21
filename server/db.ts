@@ -501,6 +501,20 @@ db.exec("CREATE INDEX IF NOT EXISTS idx_project_owners_user ON project_owners(us
 db.exec(`INSERT OR IGNORE INTO project_owners(project_id, user_id, sort_order)
   SELECT p.id, p.owner_id, -1 FROM projects p WHERE p.owner_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM project_owners po WHERE po.project_id = p.id AND po.user_id = p.owner_id)`);
+// Roadmap items shown on the Monthly review timeline; typed by hand, optionally linked to a project or a portfolio.
+db.exec(`CREATE TABLE IF NOT EXISTS roadmap_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  state TEXT NOT NULL DEFAULT 'planned' CHECK(state IN ('planned','in_progress','done')),
+  project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  group_id INTEGER REFERENCES project_groups(id) ON DELETE SET NULL,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   group_id INTEGER NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,
@@ -594,7 +608,7 @@ export async function seedDatabase() {
 export function resetDatabaseForTests() {
   if (process.env.NODE_ENV !== "test") return;
   for (const table of [
-    "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
+    "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
     "dtu_logs", "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
     "import_batches", "users", "departments", "counters"
   ]) {
