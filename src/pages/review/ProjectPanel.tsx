@@ -65,14 +65,14 @@ export function ProjectPanel({ id, month, order, onSelect, onClose }: { id: numb
       {error && !project ? <p className="rv-panel-empty">{error}</p> : !project ? <div className="rv-panel-loading" aria-label="Loading project"><i /><i /><i /></div> : <div className="rv-panel-body">
         {portfolio && <p className="rv-panel-portfolio">{portfolio}</p>}
         <h2>{project.name}</h2>
-        <p className="rv-panel-meta">{project.project_no} · {project.owner_name || "No owner"}</p>
+        <p className="rv-panel-meta">{project.owner_name || "No owner"}</p>
         <div className="rv-panel-progress">
           <strong>{project.progress}%</strong>
           <span className={`rv-status is-${statusTone(project.status)}`}>{statusLabel(project.status)}</span>
         </div>
         <div className={`rv-bar is-${statusTone(project.status)}`}><i style={{ width: `${project.progress}%` }} /></div>
         <ProgressLine updates={updates} />
-        <h3>{thisMonth.length ? `${thisMonth.length} ${thisMonth.length === 1 ? "update" : "updates"} this month` : updates.length ? "No update this month · latest updates" : "No updates yet"}</h3>
+        <h3>{thisMonth.length ? `${thisMonth.length} ${thisMonth.length === 1 ? "update" : "updates"} this month` : updates.length ? "Latest updates" : "No updates yet"}</h3>
         <ol className="rv-updates">{shown.map(update => <li key={update.id}>
           <div className="rv-update-head"><time>{formatDate(update.created_at)}</time>{update.progress != null && <span>{update.progress}%</span>}</div>
           {update.body && <p>{update.body}</p>}

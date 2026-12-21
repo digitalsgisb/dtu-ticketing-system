@@ -18,11 +18,6 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
   const updated = all.filter(item => item.month_updates || item.is_new);
   const shown = onlyUpdated ? updated : all;
   const { portfolios, singles } = progressRows(shown, groups);
-  const recorded = shown.filter(item => item.progress != null);
-  const average = recorded.length ? Math.round(recorded.reduce((sum, item) => sum + item.progress!, 0) / recorded.length) : null;
-  const changes = shown.map(change).filter((value): value is number => value !== null);
-  const gain = changes.length ? Math.round(changes.reduce((sum, value) => sum + value, 0) / changes.length) : null;
-  const updates = shown.reduce((sum, item) => sum + (item.month_updates ?? 0), 0);
   // The panel's up/down keys follow the table's order, expanded or not.
   const order = [...portfolios.flatMap(row => row.members), ...singles.flatMap(row => row.members)].map(item => item.id);
   const allOpen = portfolios.length > 0 && portfolios.every(row => open.has(row.key));
@@ -45,7 +40,7 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
         <td><Progress value={row.progress} tone="portfolio" /></td>
         <td><Change value={row.change} /></td>
         <td><span className="rv-mix">{statusMix(row.members).map(({ tone, count }) => <span key={tone} className={`is-${tone}`} title={`${count} ${toneLabel[tone].toLowerCase()}`} aria-label={`${count} ${toneLabel[tone].toLowerCase()}`}>{count}</span>)}</span></td>
-        <td className="rv-next rv-quiet">{row.updates ? `${row.updates} ${row.updates === 1 ? "update" : "updates"} this month` : "No updates this month"}</td>
+        <td className="rv-next rv-quiet">{row.updates ? `${row.updates} ${row.updates === 1 ? "update" : "updates"} this month` : "No updates"}</td>
       </tr>
       {expanded && row.members.map(member => projectRow(member, true))}
     </Fragment>;
@@ -53,9 +48,6 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
 
   return <section className="rv-section" aria-label="Progress">
     <div className="rv-summary">
-      <p><strong>{average == null ? "—" : `${average}%`}</strong> average progress</p>
-      <p><strong>{gain == null ? "—" : `${gain > 0 ? "+" : ""}${gain}`}</strong> average change this month</p>
-      <p><strong>{updates}</strong> {updates === 1 ? "update" : "updates"} published</p>
       <div className="rv-summary-tools">
         <label className="rv-switch"><input type="checkbox" checked={onlyUpdated} onChange={event => setOnlyUpdated(event.target.checked)} />Updated this month ({updated.length})</label>
         {portfolios.length > 0 && <button className="rv-text-button" onClick={() => setOpen(allOpen ? new Set() : new Set(portfolios.map(row => row.key)))}>{allOpen ? "Collapse all" : "Expand all"}</button>}
@@ -66,8 +58,8 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
       <thead><tr><th scope="col">Project</th><th scope="col">Owner</th><th scope="col">Progress</th><th scope="col" title="Percentage points since the end of last month">Change</th><th scope="col">Status</th><th scope="col">Next step</th></tr></thead>
       {portfolios.length > 0 && <tbody><tr className="rv-band"><th colSpan={6}>Portfolios</th></tr>{portfolios.map(portfolioRow)}</tbody>}
       {singles.length > 0 && <tbody><tr className="rv-band"><th colSpan={6}>Individual projects</th></tr>{singles.map(row => projectRow(row.members[0], false))}</tbody>}
-    </table></div> : <p className="rv-empty">No project was updated this month. Switch off "Updated this month" to see every project.</p>}
-    <p className="rv-footnote">Progress is each project's last update before the month ended. Change is percentage points since the end of last month; a portfolio shows the average of its projects.</p>
+    </table></div> : <p className="rv-empty">No project was updated this month.</p>}
+    <p className="rv-footnote">Change is percentage points since last month. Portfolios show the average of their projects.</p>
   </section>;
 }
 

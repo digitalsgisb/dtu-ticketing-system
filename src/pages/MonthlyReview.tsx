@@ -8,7 +8,7 @@ import { useLiveRefresh } from "../live";
 import { MonthlyRequestDetails } from "./MonthlyRequestDetails";
 import type { ProjectGroup } from "./MonthlyReviewPortfolio";
 import "./monthly-review.css";
-import type { RoadmapItem } from "./review/model";
+import { change as gainOf, type RoadmapItem } from "./review/model";
 import { ProgressTab, WorkingNow } from "./review/ProgressTab";
 import { ProjectPanel } from "./review/ProjectPanel";
 import { Roadmap } from "./review/Roadmap";
@@ -79,6 +79,13 @@ export function MonthlyReviewPage() {
   const groups = data?.groups ?? [];
   const requests = data?.requestPortfolio ?? data?.requests ?? [];
   const working = (data?.currentProjects ?? []).filter(item => item.status === "in_progress" || item.status === "on_hold").length;
+  // Banner figures: the month at a glance, from each project's last update before month end.
+  const reviewed = (data?.projects ?? []).filter(item => item.status !== "cancelled");
+  const touched = reviewed.filter(item => item.month_updates || item.is_new).length;
+  const recorded = reviewed.filter(item => item.progress != null);
+  const average = recorded.length ? Math.round(recorded.reduce((sum, item) => sum + item.progress!, 0) / recorded.length) : null;
+  const gains = reviewed.map(gainOf).filter((value): value is number => value !== null);
+  const gain = gains.length ? Math.round(gains.reduce((sum, value) => sum + value, 0) / gains.length) : null;
   const open = (id: number, order: number[]) => setPanel({ id, order });
 
   return <div className={`rv${presenting ? " is-presenting" : ""}`}>
@@ -94,6 +101,18 @@ export function MonthlyReviewPage() {
           : <button ref={presentButton} className="button button-primary" disabled={!ready} onClick={() => setPresenting(true)}>Present</button>}
       </div>
     </header>
+    {ready && <section className="rv-banner" aria-label={`${label} at a glance`}>
+      <div className="rv-banner-copy">
+        <span>{label}</span>
+        <h2>{touched} of {reviewed.length} projects updated</h2>
+      </div>
+      <div className="rv-banner-figure">
+        <small>Average progress</small>
+        <strong>{average == null ? "—" : `${average}%`}</strong>
+        <div className="rv-banner-bar"><i style={{ width: `${average ?? 0}%` }} /></div>
+        {gain !== null && <span>{gain ? `${gain > 0 ? "+" : ""}${gain} since last month` : "No change since last month"}</span>}
+      </div>
+    </section>}
     <nav ref={tabBar} className="rv-tabs" aria-label="Review sections">{tabs.map(([value, title]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "is-active" : ""} onClick={() => change("view", value)}>
       {title}{value === "now" && ready ? <span>{working}</span> : value === "requests" && ready ? <span>{requests.length}</span> : null}
     </button>)}{indicator && <i className="rv-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${indicator.left}px)`, width: indicator.width }} />}</nav>
