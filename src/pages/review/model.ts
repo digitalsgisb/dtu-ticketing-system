@@ -1,0 +1,90 @@
+import type { Item } from "../MonthlyReview";
+import type { ProjectGroup } from "../MonthlyReviewPortfolio";
+
+/** The colour a status is shown in: colour means status, nothing else. */
+export type Tone = "done" | "active" | "hold" | "planned" | "muted";
+export function statusTone(status?: string | null): Tone {
+  if (status === "completed" || status === "complete_monitoring") return "done";
+  if (status === "in_progress") return "active";
+  if (status === "on_hold") return "hold";
+  if (status === "planned") return "planned";
+  return "muted";
+}
+export function statusLabel(status?: string | null) {
+  return ({ completed: "Done", complete_monitoring: "Monitoring", in_progress: "In progress", on_hold: "On hold", planned: "Planned", cancelled: "Cancelled" } as Record<string, string>)[status ?? ""] ?? "No status";
+}
+
+export const toneLabel: Record<Tone, string> = { done: "Done", active: "In progress", hold: "On hold", planned: "Planned", muted: "No status" };
+export const change = (item: Item) => item.progress != null && item.baseline_progress != null ? item.progress - item.baseline_progress : null;
+const average = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
+
+export type ProgressRow = { key: string; name: string; group?: ProjectGroup; members: Item[]; progress: number | null; change: number | null; updates: number };
+/** Portfolios first (each the average of its projects), then projects outside any portfolio. Highest progress first. */
+export function progressRows(items: Item[], groups: ProjectGroup[]) {
+  const byProgress = (a: { progress: number | null; name: string }, b: { progress: number | null; name: string }) => (b.progress ?? -1) - (a.progress ?? -1) || a.name.localeCompare(b.name);
+  const portfolios: ProgressRow[] = groups.flatMap(group => {
+    const members = items.filter(item => item.group_id === group.id).sort((a, b) => byProgress({ progress: a.progress, name: a.name ?? "" }, { progress: b.progress, name: b.name ?? "" }));
+    if (!members.length) return [];
+    const changes = members.map(change).filter((value): value is number => value !== null);
+    return [{ key: `g-${group.id}`, name: group.name, group, members,
+      progress: average(members.flatMap(member => member.progress == null ? [] : [member.progress])),
+      change: average(changes), updates: members.reduce((sum, member) => sum + (member.month_updates ?? 0), 0) }];
+  }).sort(byProgress);
+  const singles: ProgressRow[] = items.filter(item => !item.group_id || !groups.some(group => group.id === item.group_id))
+    .map(item => ({ key: `p-${item.id}`, name: item.name ?? "Untitled project", members: [item], progress: item.progress, change: change(item), updates: item.month_updates ?? 0 }))
+    .sort(byProgress);
+  return { portfolios, singles };
+}
+
+/** Status mix for a portfolio row, e.g. 5 done, 2 in progress. */
+export function statusMix(members: Item[]) {
+  const counts = new Map<Tone, number>();
+  members.forEach(member => counts.set(statusTone(member.status), (counts.get(statusTone(member.status)) ?? 0) + 1));
+  return (["hold", "active", "planned", "done", "muted"] as Tone[]).flatMap(tone => counts.get(tone) ? [{ tone, count: counts.get(tone)! }] : []);
+}
+
+// ---- Roadmap time maths (all dates are plain YYYY-MM-DD in UTC so a day is always 24h) ----
+export type RoadmapItem = { id: number; title: string; note: string; start_date: string; end_date: string | null; state: "planned" | "in_progress" | "done"; project_id: number | null; group_id: number | null; pending?: boolean };
+const DAY = 86_400_000;
+export const toDay = (value: string) => Math.floor(Date.parse(`${value.slice(0, 10)}T00:00:00Z`) / DAY);
+export const fromDay = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+/** Monday on or before the 1st of last month, to the Sunday on or after the end of the month after next. */
+export function weekRange(month: string, shiftWeeks = 0) {
+  const [year, number] = month.split("-").map(Number);
+  const first = Date.UTC(year, number - 2, 1) / DAY;
+  const last = Date.UTC(year, number + 2, 0) / DAY;
+  const monday = (day: number) => day - ((new Date(day * DAY).getUTCDay() + 6) % 7);
+  const start = monday(first) + shiftWeeks * 7;
+  const end = monday(last) + 6 + shiftWeeks * 7;
+  const weeks = Array.from({ length: (end - start + 1) / 7 }, (_, index) => start + index * 7);
+  return { start, end, days: end - start + 1, weeks };
+}
+/** ISO week number of the week starting on this Monday. */
+export function isoWeek(monday: number) {
+  const thursday = new Date((monday + 3) * DAY);
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1) / DAY;
+  return Math.floor((monday + 3 - yearStart) / 7) + 1;
+}
+export const todayDay = () => toDay(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()));
+export const shortDate = (day: number) => new Intl.DateTimeFormat("en-MY", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day * DAY));
+
+export type RoadmapBar = { key: string; title: string; note?: string; start: number; end: number | null; tone: Tone; kind: "item" | "project"; item?: RoadmapItem; project?: Item };
+export type RoadmapBand = { key: string; title: string; bars: RoadmapBar[] };
+const itemTone = (state: RoadmapItem["state"]): Tone => state === "done" ? "done" : state === "in_progress" ? "active" : "planned";
+
+/** One band per portfolio, then projects outside portfolios, then items linked to nothing. */
+export function roadmapBands(items: RoadmapItem[], projects: Item[], groups: ProjectGroup[]) {
+  const dated = projects.filter(project => ["in_progress", "planned"].includes(project.status ?? "") && project.start_date && project.due_date);
+  const undated = projects.filter(project => ["in_progress", "planned"].includes(project.status ?? "") && !(project.start_date && project.due_date)).length;
+  const projectById = new Map(projects.map(project => [project.id, project]));
+  const itemBar = (item: RoadmapItem): RoadmapBar => ({ key: `i-${item.id}`, title: item.title, note: item.note, start: toDay(item.start_date), end: item.end_date ? toDay(item.end_date) : null, tone: itemTone(item.state), kind: "item", item, project: item.project_id ? projectById.get(item.project_id) : undefined });
+  const projectBar = (project: Item): RoadmapBar => ({ key: `p-${project.id}`, title: project.name ?? "Project", start: toDay(project.start_date!), end: toDay(project.due_date!), tone: statusTone(project.status), kind: "project", project });
+  const groupOf = (item: RoadmapItem) => item.group_id ?? (item.project_id ? projectById.get(item.project_id)?.group_id ?? null : null);
+  const byStart = (a: RoadmapBar, b: RoadmapBar) => a.start - b.start || a.title.localeCompare(b.title);
+  const bands: RoadmapBand[] = groups.map(group => ({ key: `g-${group.id}`, title: group.name,
+    bars: [...items.filter(item => groupOf(item) === group.id).map(itemBar), ...dated.filter(project => project.group_id === group.id).map(projectBar)].sort(byStart) }));
+  const knownGroups = new Set(groups.map(group => group.id));
+  bands.push({ key: "singles", title: "Individual projects", bars: [...items.filter(item => item.project_id && !knownGroups.has(groupOf(item) ?? -1)).map(itemBar), ...dated.filter(project => !knownGroups.has(project.group_id ?? -1)).map(projectBar)].sort(byStart) });
+  bands.push({ key: "other", title: "Other plans", bars: items.filter(item => !item.project_id && !(item.group_id && knownGroups.has(item.group_id))).map(itemBar).sort(byStart) });
+  return { bands: bands.filter(band => band.bars.length), undated };
+}

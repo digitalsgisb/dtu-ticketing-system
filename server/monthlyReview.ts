@@ -64,7 +64,70 @@ monthlyReviewRouter.get("/", (req, res) => {
   const groupLinks = groupLinksFor(groupRows.map(group => group.id));
   const groups = groupRows
     .map(group => ({ ...group, links: groupLinks.get(group.id) ?? [], project_ids: portfolio.filter(project => project.group_id === group.id).map(project => project.id) }));
-  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups });
+  const roadmap = db.prepare(`SELECT id, title, note, start_date, end_date, state, project_id, group_id, updated_at
+    FROM roadmap_items ORDER BY start_date, id`).all();
+  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups, roadmap });
+});
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "Enter a real date");
+const roadmapSchema = z.object({
+  title: z.string().trim().min(1).max(160),
+  note: z.string().trim().max(1000).default(""),
+  startDate: isoDate,
+  endDate: isoDate.nullable().default(null),
+  state: z.enum(["planned", "in_progress", "done"]).default("planned"),
+  projectId: z.number().int().positive().nullable().default(null),
+  groupId: z.number().int().positive().nullable().default(null)
+});
+
+/** Checks a roadmap item; returns an error message, or null when it can be saved. */
+function roadmapProblem(item: z.infer<typeof roadmapSchema>) {
+  if (item.endDate && item.endDate < item.startDate) return "The end date must be on or after the start date";
+  if (item.projectId && item.groupId) return "Link the item to a project or a portfolio, not both";
+  if (item.projectId && !db.prepare("SELECT id FROM projects WHERE id = ?").get(item.projectId)) return "That project no longer exists";
+  if (item.groupId && !db.prepare("SELECT id FROM project_groups WHERE id = ?").get(item.groupId)) return "That portfolio no longer exists";
+  return null;
+}
+const roadmapRow = (id: number | bigint) => db.prepare(`SELECT id, title, note, start_date, end_date, state, project_id, group_id, updated_at
+  FROM roadmap_items WHERE id = ?`).get(id);
+
+monthlyReviewRouter.post("/roadmap", (req, res) => {
+  const parsed = roadmapSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter a title and a start date for the roadmap item" });
+  const problem = roadmapProblem(parsed.data);
+  if (problem) return res.status(400).json({ error: problem });
+  const { title, note, startDate, endDate, state, projectId, groupId } = parsed.data;
+  const authReq = req as unknown as AuthenticatedRequest;
+  const id = db.prepare(`INSERT INTO roadmap_items(title, note, start_date, end_date, state, project_id, group_id, created_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(title, note, startDate, endDate, state, projectId, groupId, authReq.user.id).lastInsertRowid;
+  audit(authReq.user, "roadmap_item_created", "roadmap_item", Number(id), { title, startDate, endDate }, req.ip);
+  res.status(201).json(roadmapRow(id));
+});
+
+monthlyReviewRouter.patch("/roadmap/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const existing = Number.isSafeInteger(id) && id > 0 ? db.prepare("SELECT * FROM roadmap_items WHERE id = ?").get(id) as Record<string, any> | undefined : undefined;
+  if (!existing) return res.status(404).json({ error: "Roadmap item not found" });
+  // Only the fields sent change, so a drag can send just the dates.
+  const parsed = roadmapSchema.safeParse({ title: existing.title, note: existing.note, startDate: existing.start_date, endDate: existing.end_date,
+    state: existing.state, projectId: existing.project_id, groupId: existing.group_id, ...req.body });
+  if (!parsed.success) return res.status(400).json({ error: "Enter a title and a start date for the roadmap item" });
+  const problem = roadmapProblem(parsed.data);
+  if (problem) return res.status(400).json({ error: problem });
+  const { title, note, startDate, endDate, state, projectId, groupId } = parsed.data;
+  db.prepare(`UPDATE roadmap_items SET title = ?, note = ?, start_date = ?, end_date = ?, state = ?, project_id = ?, group_id = ?,
+    updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(title, note, startDate, endDate, state, projectId, groupId, id);
+  audit((req as unknown as AuthenticatedRequest).user, "roadmap_item_updated", "roadmap_item", id, { title, startDate, endDate, state }, req.ip);
+  res.json(roadmapRow(id));
+});
+
+monthlyReviewRouter.delete("/roadmap/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const item = Number.isSafeInteger(id) && id > 0 ? db.prepare("SELECT title FROM roadmap_items WHERE id = ?").get(id) as { title: string } | undefined : undefined;
+  if (!item) return res.status(404).json({ error: "Roadmap item not found" });
+  db.prepare("DELETE FROM roadmap_items WHERE id = ?").run(id);
+  audit((req as unknown as AuthenticatedRequest).user, "roadmap_item_removed", "roadmap_item", id, item, req.ip);
+  res.json({ ok: true });
 });
 
 const groupSchema = z.object({ name: z.string().trim().min(1).max(120), summary: z.string().trim().max(3000).default(""),

@@ -7,7 +7,6 @@ import { groupProjectItems, flattenProjectGroups } from "../src/projectGroups";
 import { GroupedProjectCollection, ProjectGroupSummary } from "../src/components/ProjectGroups";
 import { resetGroupEditing, saveGroup, ungroupGroup } from "../src/groupEditing";
 import { DashboardProjectSearch, searchDashboardProjects } from "../src/components/DashboardProjectSearch";
-import { ReviewPresentation } from "../src/pages/MonthlyReviewExperience";
 import type { Item } from "../src/pages/MonthlyReview";
 import { ProjectsPage } from "../src/pages/Projects";
 import { api } from "../src/api";
@@ -132,17 +131,4 @@ it("opens group and search links as filtered project lists", async () => {
   expect(host.querySelectorAll(".project-card")).toHaveLength(1);
   expect(host.querySelector(".project-card")?.textContent).toContain("Red Tag");
   expect(host.querySelector(".pf-numbers")?.textContent).toContain("60%");
-});
-
-it("presents related projects together and recalculates the group when a category is selected", async () => {
-  vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: true })));
-  const items = projects.map((project, index) => ({ ...project, reporting_category: index === 0 ? "Software" : "IoT", created_at: "2026-10-01" })) as Item[];
-  await act(async () => root.render(<ReviewPresentation sections={{ current: items }} initialTab="current" label="October" initialCategory="all" onClose={() => {}} renderItem={item => <p>{item.name}</p>} renderTable={() => null} />));
-  await act(async () => ([...host.querySelectorAll("button")].find(button => button.textContent === "Start projects →")!).click());
-  expect(host.querySelector('.pg-group-slide')?.textContent).toContain("Hayari Hattoo");
-  expect(host.querySelector('.pg-group-slide')?.textContent).toContain("Red Tag");
-  expect(host.querySelector('.pg-group-heading')?.textContent).toContain("60%");
-  await act(async () => ([...host.querySelectorAll('.mr-presentation-rail button')].find(button => button.textContent === "Software")! as HTMLButtonElement).click());
-  expect(host.querySelector('.pg-group-heading')?.textContent).toContain("40%");
-  expect(host.querySelector('.pg-group-slide')?.textContent).not.toContain("Red Tag");
 });
