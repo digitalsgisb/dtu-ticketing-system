@@ -278,7 +278,7 @@ function DeviceRow({ device, onOpen }: { device: Device; onOpen: () => void }) {
   return <tr className={`is-${state}`} onClick={onOpen}>
     <td><strong className="sm-device-name">{device.name}</strong>{device.host ? <CopyText text={device.host} className="sm-device-host" /> : <small className="sm-device-host">{device.category}</small>}</td>
     <td><span className={`sm-conn is-${device.status}`}><i aria-hidden="true" />{connectionLabel[device.status] ?? device.status}</span></td>
-    <td><span className={`sm-badge is-${state === "down" ? "critical" : state}`}>{state === "down" ? "Critical" : stateLabel[state]}</span></td>
+    <td><span className={`sm-badge is-${state === "down" ? "critical" : state}`} data-phone={state === "down" ? "Offline" : undefined}>{state === "down" ? "Critical" : stateLabel[state]}</span></td>
     {usage(pct(metrics?.cpu_percent))}{usage(pct(metrics?.ram_percent))}{usage(pct(metrics?.disk_percent))}
     <td className={temperature === null ? "sm-dash" : `sm-temp${meterTone(temperature, 70, 80)}`}>{temperature === null ? "—" : `${temperature}°C`}</td>
     <td className={metrics ? "" : "sm-dash"}>{metrics ? uptime(metrics.uptime_seconds) : "—"}</td>
