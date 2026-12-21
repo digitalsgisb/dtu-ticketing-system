@@ -1,0 +1,333 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { api } from "../api";
+import { ExternalIcon } from "../components/Icons";
+
+export const SYSTEM_MONITOR_SITE = "https://system-monitor.sugidigital.org";
+
+type Envelope<T> = { data: T; fetchedAt: string; stale: boolean };
+type Health = "healthy" | "warning" | "critical";
+type Device = {
+  id: string; name: string; host?: string; status: "online" | "unstable" | "unreachable" | string; category: string;
+  checked_at?: string; last_successful_at?: string | null; metrics_stale?: boolean; health: Health | string;
+  consecutive_failures?: number; issues?: Array<string | { message?: string }>;
+  metrics?: { cpu_percent?: number; ram_percent?: number; ram_total_mb?: number; ram_used_mb?: number; disk_percent?: number; disk_total_gb?: number; disk_free_gb?: number; temperature_c?: number; uptime_seconds?: number; hostname?: string; services?: Record<string, string> } | null;
+};
+type Summary = { total: number; online: number; unstable: number; unreachable: number; healthy: number; warning: number; critical: number; last_collection?: string; collecting?: boolean };
+type Incident = { id: string; source: string; source_id: string; name: string; message: string; category: string; severity: "critical" | "warning" | string; first_detected_at?: string; last_observed_at?: string };
+type Application = { id: string; name: string; type: string; status: "up" | "down" | "pending" | "maintenance" | string; response_ms: number | null };
+type Applications = { connected: boolean; summary: { total: number; up: number; down: number; average_response_ms?: number }; applications: Application[] };
+type Alert = { id: string; device_name: string; type: "warning" | "critical" | "recovery" | string; message: string; timestamp: string; source: string };
+type HistoryPoint = { timestamp: string; cpu_percent: number | null; ram_percent: number | null; temperature_c: number | null; status: string };
+
+const usePoll = <T,>(path: string, everyMs: number) => {
+  const [state, setState] = useState<{ value: Envelope<T> | null; error: string }>({ value: null, error: "" });
+  useEffect(() => {
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const run = async () => {
+      if (document.visibilityState !== "hidden") {
+        try {
+          const value = await api<Envelope<T>>(path);
+          if (alive) setState({ value, error: "" });
+        } catch (error) {
+          if (alive) setState(previous => ({ value: previous.value, error: (error as Error).message }));
+        }
+      }
+      if (alive) timer = setTimeout(() => void run(), everyMs);
+    };
+    void run();
+    const wake = () => { if (document.visibilityState === "visible") { clearTimeout(timer); void run(); } };
+    document.addEventListener("visibilitychange", wake);
+    return () => { alive = false; clearTimeout(timer); document.removeEventListener("visibilitychange", wake); };
+  }, [path, everyMs]);
+  return state;
+};
+
+function useNow(everyMs = 1000) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), everyMs); return () => clearInterval(timer); }, [everyMs]);
+  return now;
+}
+
+export function ago(value: string | null | undefined, now: number) {
+  if (!value) return "never";
+  const seconds = Math.max(0, Math.round((now - Date.parse(value)) / 1000));
+  if (seconds < 45) return "just now";
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 86400) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86400)} d ago`;
+}
+
+function duration(from: string | undefined, now: number) {
+  if (!from) return "";
+  const minutes = Math.max(0, Math.round((now - Date.parse(from)) / 60000));
+  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  const days = Math.floor(minutes / 1440);
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+function uptime(seconds?: number) {
+  if (!seconds && seconds !== 0) return "—";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds % 86400 / 3600);
+  return days ? `${days}d ${hours}h` : `${hours}h ${Math.floor(seconds % 3600 / 60)}m`;
+}
+
+/** One word for what a device is doing, in the order an engineer would act on it. */
+export function deviceState(device: Pick<Device, "status" | "health" | "metrics_stale">): "down" | "critical" | "warning" | "healthy" {
+  if (device.status === "unreachable") return "down";
+  if (device.health === "critical") return "critical";
+  if (device.health === "warning" || device.status === "unstable" || device.metrics_stale) return "warning";
+  return "healthy";
+}
+const stateLabel = { down: "Unreachable", critical: "Critical", warning: "Warning", healthy: "Healthy" } as const;
+const stateRank = { down: 0, critical: 1, warning: 2, healthy: 3 } as const;
+
+const pct = (value?: number | null) => typeof value === "number" && Number.isFinite(value) ? Math.round(value) : null;
+const meterTone = (value: number | null, warn = 80, crit = 90) => value === null ? "" : value >= crit ? " is-crit" : value >= warn ? " is-warn" : "";
+
+export function SystemMonitorPage() {
+  const now = useNow();
+  const summary = usePoll<Summary>("/api/staff/system-monitor/summary", 15_000);
+  const devices = usePoll<Device[]>("/api/staff/system-monitor/devices", 15_000);
+  const incidents = usePoll<{ incidents: Incident[] }>("/api/staff/system-monitor/incidents", 15_000);
+  const apps = usePoll<Applications>("/api/staff/system-monitor/applications", 30_000);
+  const alerts = usePoll<Alert[]>("/api/staff/system-monitor/notifications", 30_000);
+  const [category, setCategory] = useState("All");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const tab = tabs.some(([key]) => key === params.get("tab")) ? params.get("tab")! : "overview";
+
+  const deviceList = devices.value?.data ?? [];
+  const sorted = useMemo(() => [...deviceList].sort((left, right) => stateRank[deviceState(left)] - stateRank[deviceState(right)] || left.name.localeCompare(right.name)), [deviceList]);
+  const categories = useMemo(() => ["All", ...[...new Set(deviceList.map(device => device.category))].sort()], [deviceList]);
+  const visible = category === "All" ? sorted : sorted.filter(device => device.category === category);
+  const byCategory = useMemo(() => {
+    const groups = new Map<string, Device[]>();
+    for (const device of deviceList) groups.set(device.category, [...(groups.get(device.category) ?? []), device]);
+    return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right));
+  }, [deviceList]);
+  const services = useMemo(() => deviceList.flatMap(device => Object.entries(device.metrics?.services ?? {}).map(([name, value]) => ({ device, name: name.replace(/\.service$/, ""), running: value === "active", value })))
+    .sort((left, right) => Number(left.running) - Number(right.running) || left.device.name.localeCompare(right.device.name) || left.name.localeCompare(right.name)), [deviceList]);
+  const serviceGroups = useMemo(() => {
+    const groups = new Map<string, { device: Device; items: typeof services; running: number }>();
+    for (const item of services) {
+      const group = groups.get(item.device.id) ?? { device: item.device, items: [], running: 0 };
+      group.items.push(item); if (item.running) group.running += 1;
+      groups.set(item.device.id, group);
+    }
+    return [...groups.values()].sort((left, right) => (left.items.length - left.running ? 0 : 1) - (right.items.length - right.running ? 0 : 1) || left.device.name.localeCompare(right.device.name));
+  }, [services]);
+  const healthy = deviceList.filter(device => deviceState(device) === "healthy").length;
+  const appList = apps.value?.data.applications ?? [];
+  const appsUp = appList.filter(app => app.status === "up").length;
+  const openIncidents = [...(incidents.value?.data.incidents ?? [])].sort((left, right) => (left.severity === "critical" ? 0 : 1) - (right.severity === "critical" ? 0 : 1) || Date.parse(left.first_detected_at ?? "") - Date.parse(right.first_detected_at ?? ""));
+  const unreachable = !devices.value && Boolean(devices.error);
+  const stale = devices.value?.stale || (devices.value && devices.error);
+  const lastCollection = summary.value?.data.last_collection ?? devices.value?.fetchedAt;
+  const detail = deviceList.find(device => device.id === selected) ?? null;
+  const counts: Record<string, number | undefined> = { overview: openIncidents.length, devices: deviceList.length, services: services.length, applications: appList.length, alerts: alerts.value?.data.length };
+  const show = (key: string) => setParams(previous => { const next = new URLSearchParams(previous); key === "overview" ? next.delete("tab") : next.set("tab", key); return next; }, { replace: true });
+  const loading = (value: unknown, error: string) => !value ? <p className="sm-muted">{error ? "Unavailable" : "Loading…"}</p> : null;
+
+  return <div className="sm-page">
+    <header className="sm-head">
+      <h1>System monitor</h1>
+      <div className="sm-head-actions">
+        <span className={`sm-live${unreachable ? " is-off" : stale ? " is-stale" : ""}`}><i aria-hidden="true" />{unreachable ? "Offline" : ago(lastCollection, now)}</span>
+        <a className="sm-open" href={SYSTEM_MONITOR_SITE} target="_blank" rel="noreferrer">Full monitor <ExternalIcon /></a>
+      </div>
+    </header>
+
+    <section className="sm-stats" aria-label="Summary">
+      <Stat label="Devices healthy" value={devices.value ? `${healthy}/${deviceList.length}` : "—"} tone={healthy < deviceList.length ? "warn" : "ok"} onClick={() => show("devices")} />
+      <Stat label="Open incidents" value={incidents.value ? String(openIncidents.length) : "—"} tone={openIncidents.some(item => item.severity === "critical") ? "crit" : openIncidents.length ? "warn" : "ok"} onClick={() => show("overview")} />
+      <Stat label="Services running" value={devices.value ? `${services.filter(item => item.running).length}/${services.length}` : "—"} tone={services.some(item => !item.running) ? "warn" : "ok"} onClick={() => show("services")} />
+      <Stat label="Apps up" value={apps.value ? `${appsUp}/${appList.length}` : "—"} tone={appsUp < appList.length ? "crit" : "ok"} onClick={() => show("applications")} />
+      <Stat label="Avg response" value={apps.value?.data.summary.average_response_ms != null ? `${apps.value.data.summary.average_response_ms.toFixed(1)} ms` : "—"} tone="ok" onClick={() => show("applications")} />
+    </section>
+    {unreachable && <p className="sm-error">Monitor unreachable at {SYSTEM_MONITOR_SITE.replace("https://", "")}.</p>}
+
+    <SlidingTabs active={tab} counts={counts} onChange={show} />
+    <div className="sm-tab-panel" key={tab}>
+
+    {tab === "overview" && <div className="sm-overview">
+      <section className="sm-glass">
+        <h2>Incidents</h2>
+        {loading(incidents.value, incidents.error) ?? (openIncidents.length === 0 ? <p className="sm-clear">None open</p>
+          : <ol className="sm-rows">{openIncidents.map(incident => {
+            const device = deviceList.find(item => item.id === incident.source_id);
+            const body = <><span className={`sm-sev is-${incident.severity}`}>{incident.severity === "critical" ? "Critical" : "Warning"}</span>
+              <span className="sm-row-copy"><strong>{incident.name}</strong><span>{incident.message}</span></span>
+              <span className="sm-row-num" title={incident.first_detected_at ? new Date(incident.first_detected_at).toLocaleString("en-MY") : undefined}>{duration(incident.first_detected_at, now)}</span></>;
+            return <li key={incident.id}>{device ? <button type="button" onClick={() => setSelected(device.id)}>{body}</button> : <div>{body}</div>}</li>;
+          })}</ol>)}
+      </section>
+      <section className="sm-glass">
+        <h2>By category</h2>
+        {loading(devices.value, devices.error) ?? <table className="sm-table">
+          <thead><tr><th>Category</th><th>Healthy</th><th>Issues</th></tr></thead>
+          <tbody>{byCategory.map(([name, members]) => { const ok = members.filter(device => deviceState(device) === "healthy").length; return <tr key={name} onClick={() => { setCategory(name); show("devices"); }}>
+            <td>{name}</td><td>{ok}/{members.length}</td><td className={ok < members.length ? "is-bad" : ""}>{members.length - ok}</td>
+          </tr>; })}</tbody>
+        </table>}
+      </section>
+    </div>}
+
+    {tab === "devices" && <section>
+      {categories.length > 2 && <div className="sm-cats" role="group" aria-label="Filter by category">{categories.map(name => <button type="button" key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>}
+      {loading(devices.value, devices.error) ?? <div className="sm-device-grid">{visible.map(device => <DeviceTile key={device.id} device={device} now={now} onOpen={() => setSelected(device.id)} />)}</div>}
+    </section>}
+
+    {tab === "services" && (loading(devices.value, devices.error) ?? <div className="sm-service-groups">{serviceGroups.map(group => <section className="sm-glass sm-service-group" key={group.device.id}>
+      <button type="button" className="sm-service-head" onClick={() => setSelected(group.device.id)}>
+        <span><strong>{group.device.name}</strong><small>{group.device.category}</small></span>
+        <b className={group.running < group.items.length ? "is-bad" : "is-ok"}>{group.running}/{group.items.length}</b>
+      </button>
+      <ul>{group.items.map(item => <li key={item.name} className={item.running ? "is-ok" : "is-bad"}><i aria-hidden="true" /><span>{item.name}</span><small>{item.running ? "Running" : item.value}</small></li>)}</ul>
+    </section>)}</div>)}
+
+    {tab === "applications" && <section className="sm-glass">
+      {loading(apps.value, apps.error) ?? <table className="sm-table">
+        <thead><tr><th>Application</th><th>Status</th><th>Response</th></tr></thead>
+        <tbody>{[...appList].sort((left, right) => Number(left.status === "up") - Number(right.status === "up") || left.name.localeCompare(right.name)).map(app => <tr key={app.id}>
+          <td>{app.name}</td><td className={app.status === "up" ? "is-ok" : "is-bad"}>{app.status === "up" ? "Up" : app.status === "down" ? "Down" : app.status}</td><td>{app.response_ms != null ? `${app.response_ms} ms` : "—"}</td>
+        </tr>)}</tbody>
+      </table>}
+    </section>}
+
+    {tab === "alerts" && <section className="sm-glass">
+      {loading(alerts.value, alerts.error) ?? <table className="sm-table">
+        <thead><tr><th>Device</th><th>Alert</th><th>When</th></tr></thead>
+        <tbody>{alerts.value!.data.map(alert => <tr key={alert.id}>
+          <td>{alert.device_name}</td><td className={alert.type === "recovery" ? "is-ok" : alert.type === "critical" ? "is-bad" : "is-warn"}>{alert.message}</td><td><time dateTime={alert.timestamp}>{ago(alert.timestamp, now)}</time></td>
+        </tr>)}</tbody>
+      </table>}
+    </section>}
+
+    </div>
+
+    {detail && <DeviceDrawer device={detail} now={now} onClose={() => setSelected(null)} />}
+  </div>;
+}
+
+/** Tabs whose underline physically slides to the chosen tab on the page's ease-in-out curve. */
+function SlidingTabs({ active, counts, onChange }: { active: string; counts: Record<string, number | undefined>; onChange: (key: string) => void }) {
+  const nav = useRef<HTMLElement | null>(null);
+  const [bar, setBar] = useState<{ left: number; width: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const button = nav.current?.querySelector<HTMLElement>(`[data-tab="${active}"]`);
+      if (button) setBar(previous => previous && previous.left === button.offsetLeft && previous.width === button.offsetWidth ? previous : { left: button.offsetLeft, width: button.offsetWidth });
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    if (nav.current) observer?.observe(nav.current);
+    return () => observer?.disconnect();
+  }, [active, counts]);
+  return <nav ref={nav} className="sm-tabs" aria-label="Monitor sections">
+    {tabs.map(([key, title]) => <button type="button" key={key} data-tab={key} aria-pressed={active === key} className={active === key ? "active" : ""} onClick={() => onChange(key)}>{title}{counts[key] !== undefined && <span>{counts[key]}</span>}</button>)}
+    {bar && <i className="sm-tab-bar" aria-hidden="true" style={{ width: bar.width, transform: `translateX(${bar.left}px)` }} />}
+  </nav>;
+}
+
+const tabs = [["overview", "Overview"], ["devices", "Devices"], ["services", "Services"], ["applications", "Applications"], ["alerts", "Alerts"]] as const;
+
+function Stat({ label, value, tone, onClick }: { label: string; value: string; tone: "ok" | "warn" | "crit"; onClick: () => void }) {
+  return <button type="button" className={`sm-stat is-${tone}`} onClick={onClick}><strong>{value}</strong><span>{label}</span></button>;
+}
+
+function Meter({ label, value, detail, warn, crit }: { label: string; value: number | null; detail?: string; warn?: number; crit?: number }) {
+  return <div className={`sm-meter${meterTone(value, warn, crit)}`}>
+    <strong>{value === null ? "—" : `${value}%`}</strong><span>{label}</span>
+    {detail && <small>{detail}</small>}
+  </div>;
+}
+
+function DeviceTile({ device, now, onOpen }: { device: Device; now: number; onOpen: () => void }) {
+  const state = deviceState(device);
+  const metrics = device.metrics;
+  const services = Object.entries(metrics?.services ?? {});
+  const stopped = services.filter(([, value]) => value !== "active").length;
+  const temperature = pct(metrics?.temperature_c);
+  const num = (label: string, value: number | null, unit = "%", warn = 80, crit = 90) => <div className={`sm-num${meterTone(value, warn, crit)}`}><strong>{value === null ? "—" : `${value}${unit}`}</strong><span>{label}</span></div>;
+  return <button type="button" className={`sm-device is-${state}`} onClick={onOpen} aria-label={`${device.name}, ${stateLabel[state]}`}>
+    <div className="sm-device-top"><span className="sm-device-cat">{device.category}</span><span className={`sm-state is-${state}`}><i aria-hidden="true" />{stateLabel[state]}</span></div>
+    <h3>{device.name}</h3>
+    {state === "down" ? <div className="sm-nums"><div className="sm-num is-crit"><strong>{duration(device.last_successful_at ?? undefined, now) || "—"}</strong><span>Offline</span></div></div>
+      : <div className="sm-nums">{num("CPU", pct(metrics?.cpu_percent))}{num("RAM", pct(metrics?.ram_percent))}{num("Disk", pct(metrics?.disk_percent))}{num("Temp", temperature, "°", 70, 80)}</div>}
+    {state !== "down" && <div className="sm-device-facts"><span>Up {uptime(metrics?.uptime_seconds)}</span><span className={stopped ? "is-warn" : ""}>{services.length - stopped}/{services.length} services</span></div>}
+  </button>;
+}
+
+function Spark({ points, pick, max, tone }: { points: HistoryPoint[]; pick: (point: HistoryPoint) => number | null; max: number; tone: string }) {
+  const width = 320, height = 56;
+  const values = points.map(pick);
+  const coords = values.flatMap((value, index) => value === null ? [] : [`${(index / Math.max(1, values.length - 1) * width).toFixed(1)},${(height - Math.min(value, max) / max * height).toFixed(1)}`]);
+  if (coords.length < 2) return <div className="sm-spark-empty">No data</div>;
+  return <svg className={`sm-spark ${tone}`} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+    <polyline points={`0,${height} ${coords.join(" ")} ${width},${height}`} className="sm-spark-fill" />
+    <polyline points={coords.join(" ")} className="sm-spark-line" />
+  </svg>;
+}
+
+function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; onClose: () => void }) {
+  const [range, setRange] = useState("24h");
+  const [history, setHistory] = useState<HistoryPoint[] | null>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const closeButton = useRef<HTMLButtonElement | null>(null);
+  const opener = useRef<Element | null>(document.activeElement);
+  const state = deviceState(device);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    closeButton.current?.focus();
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") closeRef.current(); };
+    window.addEventListener("keydown", close);
+    const returnTo = opener.current;
+    return () => { window.removeEventListener("keydown", close); (returnTo as HTMLElement | null)?.focus?.(); };
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    setHistory(null); setHistoryError(false);
+    api<Envelope<{ data: HistoryPoint[] }>>(`/api/staff/system-monitor/devices/${encodeURIComponent(device.id)}/history?range=${range}`)
+      .then(result => { if (!alive) return; const all = result.data.data ?? []; const step = Math.max(1, Math.ceil(all.length / 240)); setHistory(all.filter((_, index) => index % step === 0)); })
+      .catch(() => { if (alive) setHistoryError(true); });
+    return () => { alive = false; };
+  }, [device.id, range]);
+  const metrics = device.metrics;
+  const services = Object.entries(metrics?.services ?? {}).sort(([, left], [, right]) => Number(left === "active") - Number(right === "active"));
+  const issues = (device.issues ?? []).map(issue => typeof issue === "string" ? issue : issue.message ?? "").filter(Boolean);
+  const peak = (pick: (point: HistoryPoint) => number | null) => { const value = history?.map(pick).filter((item): item is number => typeof item === "number"); return value?.length ? Math.round(Math.max(...value)) : null; };
+  return <div className="sm-drawer-backdrop" onClick={onClose}>
+    <aside className="sm-drawer" role="dialog" aria-modal="true" aria-labelledby="sm-drawer-title" onClick={event => event.stopPropagation()}>
+      <header>
+        <div><span className="sm-device-cat">{device.category}</span><h2 id="sm-drawer-title">{device.name}</h2><span className={`sm-state is-${state}`}><i aria-hidden="true" />{stateLabel[state]}</span></div>
+        <button ref={closeButton} type="button" className="sm-drawer-close" onClick={onClose} aria-label="Close device details">×</button>
+      </header>
+      {issues.length > 0 && <ul className="sm-issues">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>}
+      {state !== "down" && metrics && <div className="sm-meters sm-meters-large">
+        <Meter label="CPU" value={pct(metrics.cpu_percent)} />
+        <Meter label="RAM" value={pct(metrics.ram_percent)} detail={metrics.ram_used_mb && metrics.ram_total_mb ? `${(metrics.ram_used_mb / 1024).toFixed(1)} of ${(metrics.ram_total_mb / 1024).toFixed(1)} GB` : undefined} />
+        <Meter label="Disk" value={pct(metrics.disk_percent)} detail={metrics.disk_free_gb != null ? `${metrics.disk_free_gb.toFixed(1)} GB free` : undefined} />
+      </div>}
+      <section className="sm-history">
+        <div className="sm-history-head"><h3>History</h3><div className="sm-range" role="group" aria-label="History range">{["1h", "6h", "24h", "7d"].map(value => <button type="button" key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{value}</button>)}</div></div>
+        {historyError ? <p className="sm-muted">History isn't available for this device right now.</p> : !history ? <p className="sm-muted">Loading history…</p> : <>
+          <div className="sm-spark-row"><span>CPU <b>max {peak(point => point.cpu_percent) ?? "—"}%</b></span><Spark points={history} pick={point => point.cpu_percent} max={100} tone="is-cpu" /></div>
+          <div className="sm-spark-row"><span>RAM <b>max {peak(point => point.ram_percent) ?? "—"}%</b></span><Spark points={history} pick={point => point.ram_percent} max={100} tone="is-ram" /></div>
+          <div className="sm-spark-row"><span>Temp <b>max {peak(point => point.temperature_c) ?? "—"}°C</b></span><Spark points={history} pick={point => point.temperature_c} max={90} tone="is-temp" /></div>
+        </>}
+      </section>
+      {services.length > 0 && <section className="sm-services"><h3>Services</h3><ul>{services.map(([name, value]) => <li key={name} className={value === "active" ? "is-active" : "is-stopped"}><i aria-hidden="true" />{name.replace(/\.service$/, "")}<small>{value === "active" ? "Running" : value}</small></li>)}</ul></section>}
+      <dl className="sm-facts">
+        <div><dt>Address</dt><dd className="sm-mono">{device.host ?? "—"}</dd></div>
+        <div><dt>Hostname</dt><dd className="sm-mono">{metrics?.hostname ?? "—"}</dd></div>
+        <div><dt>Uptime</dt><dd>{uptime(metrics?.uptime_seconds)}</dd></div>
+        <div><dt>Last seen</dt><dd>{ago(device.last_successful_at, now)}</dd></div>
+      </dl>
+    </aside>
+  </div>;
+}

@@ -3,8 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, formatDate } from "../api";
 import { useAuth } from "../auth";
-import { AlertIcon, CheckIcon, ClockIcon, ProjectIcon } from "../components/Icons";
-import { Badge, Empty, Loading, StatCard } from "../components/UI";
+import { Badge, Empty, Loading } from "../components/UI";
 import { useI18n } from "../i18n";
 import { useLiveRefresh } from "../live";
 import { PendingWorkList } from "../components/WorkItems";
@@ -20,6 +19,31 @@ function initialMapsVisible() {
   return typeof window.matchMedia !== "function" || !window.matchMedia("(max-width: 760px)").matches;
 }
 
+type LedgerRow = { to: string; tone: "ok" | "warn" | "crit"; num: number | string; text: string; note?: string };
+
+/** Plant status from the System monitor; quietly absent when the monitor can't be reached. */
+function PlantRow() {
+  const [summary, setSummary] = useState<{ total: number; healthy: number; unreachable: number } | null>(null);
+  const [apps, setApps] = useState<{ down: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void api<{ data: { total: number; healthy: number; unreachable: number } }>("/api/staff/system-monitor/summary").then(result => alive && setSummary(result.data)).catch(() => undefined);
+      void api<{ data: { summary: { down: number } } }>("/api/staff/system-monitor/applications").then(result => alive && setApps(result.data.summary)).catch(() => undefined);
+    };
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, []);
+  if (!summary) return null;
+  const tone = summary.unreachable ? "crit" : summary.healthy < summary.total || apps?.down ? "warn" : "ok";
+  return <li><LedgerLink row={{ to: "/system-monitor", tone, num: `${summary.healthy}/${summary.total}`, text: "devices healthy", note: apps?.down ? `${apps.down} app down` : undefined }} /></li>;
+}
+
+function LedgerLink({ row }: { row: LedgerRow }) {
+  return <Link to={row.to} className={`is-${row.tone}`}><strong>{row.num}</strong><span>{row.text}{row.note && <em>{row.note}</em>}</span></Link>;
+}
+
 export function DashboardPage() {
   const { user } = useAuth();
   const { t } = useI18n();
@@ -33,55 +57,61 @@ export function DashboardPage() {
   useEffect(() => { void load(); }, []);
   useLiveRefresh(load);
   if (!data) return <Loading />;
-  const today = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  const today = new Intl.DateTimeFormat("en-MY", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kuala_Lumpur" }).format(new Date());
   const firstName = user?.name.split(" ")[0] ?? "there";
   const role = user?.role ?? "member";
   const roleContent = {
     admin: {
-      kicker: "Administrator overview",
       primary: { to: "/admin", label: "Manage control centre" },
       secondary: { to: "/wallboard", label: "Launch wallboard ↗", external: true }
     },
     lead: {
-      kicker: "Delivery lead overview",
       primary: { to: "/briefing", label: "Open progress briefing" },
       secondary: { to: "/requests", label: "Review project requests", external: false }
     },
     member: {
-      kicker: "My workday",
       primary: { to: "/tickets?queue=mine", label: "Open my work queue" },
-      secondary: { to: "/my-projects", label: "View my projects", external: false }
+      secondary: { to: "/projects", label: "Projects", external: false }
     }
   }[role];
   const upcoming = role === "member" ? data.myUpcoming : data.upcoming;
 
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kuala_Lumpur" }).format(new Date()));
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const stats = data.stats;
+  const ledger: LedgerRow[] = role === "member" ? [
+    { to: "/tickets?queue=mine", tone: stats.personalOpen ? "warn" : "ok", num: stats.personalOpen, text: "open tasks" },
+    { to: "/tickets?queue=mine", tone: stats.personalOverdue ? "crit" : "ok", num: stats.personalOverdue, text: "overdue" },
+    { to: "/projects", tone: "ok", num: stats.ownedProjects, text: "projects you own" },
+    { to: "/notifications", tone: stats.unreadNotifications ? "warn" : "ok", num: stats.unreadNotifications, text: "unread alerts" }
+  ] : [
+    { to: "/tickets", tone: stats.overdue ? "crit" : "ok", num: stats.overdue, text: "overdue" },
+    { to: "/tickets", tone: stats.openIssues ? "warn" : "ok", num: stats.openIssues, text: "open issues" },
+    { to: "/requests", tone: stats.untriaged ? "warn" : "ok", num: stats.untriaged, text: "requests to triage" },
+    { to: "/projects", tone: "ok", num: stats.activeProjects, text: "active projects" }
+  ];
+
   return (
     <div className="dashboard-page">
-      <DashboardProjectSearch />
-      <section className="dashboard-hero dashboard-hero-compact">
+      <section className="welcome" aria-labelledby="welcome-title">
         <div className="hero-grid-lines" />
-        <div className="dashboard-hero-copy">
-          <div className="hero-kicker"><span className="live-beacon" />{roleContent.kicker} · {today}</div>
-          <h1>{t("welcome")}, <em>{firstName}.</em></h1>
+        <div className="welcome-copy">
+          <p className="welcome-date"><span className="live-beacon" />{today}</p>
+          <h1 id="welcome-title">{greeting},{" "}<br />{firstName}.</h1>
+          <div className="welcome-actions">
+            <Link to={roleContent.primary.to} className="button button-hero">{roleContent.primary.label}</Link>
+            <Link to={roleContent.secondary.to} target={roleContent.secondary.external ? "_blank" : undefined} className="hero-text-link">{roleContent.secondary.label}</Link>
+          </div>
         </div>
-        <div className="hero-actions">
-          <Link to={roleContent.primary.to} className="button button-hero">{roleContent.primary.label} <span>→</span></Link>
-          <Link to={roleContent.secondary.to} target={roleContent.secondary.external ? "_blank" : undefined} className="hero-text-link">{roleContent.secondary.label}</Link>
+        <div className="welcome-today">
+          <h2>Today</h2>
+          <ul>
+            {ledger.map(row => <li key={row.text}><LedgerLink row={row} /></li>)}
+            <PlantRow />
+          </ul>
         </div>
       </section>
-      <section className="stat-grid dashboard-stat-grid">
-        {role === "member" ? <>
-          <StatCard label="My open work" value={data.stats.personalOpen} tone="blue" note="Assigned to you" index={0} icon={<CheckIcon />} />
-          <StatCard label="My overdue work" value={data.stats.personalOverdue} tone="red" note="Needs attention" index={1} icon={<ClockIcon />} />
-          <StatCard label="My active projects" value={data.stats.ownedProjects} tone="green" note="Owned by you" index={2} icon={<ProjectIcon />} />
-          <StatCard label="Unread alerts" value={data.stats.unreadNotifications} tone="amber" note="Recent updates" index={3} icon={<AlertIcon />} />
-        </> : <>
-          <StatCard label={t("activeProjects")} value={data.stats.activeProjects} tone="blue" note="Portfolio in motion" index={0} icon={<ProjectIcon />} />
-          <StatCard label={t("openIssues")} value={data.stats.openIssues} tone="amber" note="Needs resolution" index={1} icon={<AlertIcon />} />
-          <StatCard label={t("overdue")} value={data.stats.overdue} tone="red" note="Requires attention" index={2} icon={<ClockIcon />} />
-          <StatCard label={t("awaitingTriage")} value={data.stats.untriaged} tone="green" note="New intake" index={3} icon={<CheckIcon />} />
-        </>}
-      </section>
+      <DashboardProjectSearch />
       <div className="dashboard-grid">
         <section className="panel panel-span-2">
           <div className="panel-heading"><div><span className="eyebrow">Personal queue · Pending</span><h2>{t("myWork")}</h2></div><Link to="/tickets?queue=mine" className="text-link">View all & completed →</Link></div>

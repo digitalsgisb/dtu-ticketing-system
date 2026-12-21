@@ -136,8 +136,14 @@
 .pg-card .pg-system-primary { width: 100%; }
 .pg-card.is-saving::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .55) 50%, transparent 70%); transform: translateX(-100%); animation: pg-sheen 1.6s cubic-bezier(.65, 0, .35, 1) infinite; }
 
-/* Card ⇄ full-width morph: only during our own transition, all on one ease-in-out curve. */
-:root.pg-morph::view-transition-group(*) { animation-duration: .5s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
-:root.pg-morph::view-transition-old(*), :root.pg-morph::view-transition-new(*) { height: 100%; object-fit: cover; object-position: top; animation-duration: .5s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+/* Card ⇄ full-width morph: only during our own transition, all on one ease-in-out curve.
+   The outgoing snapshot clears quickly so the two states never ghost over each other. */
+:root.pg-morph::view-transition-group(*) { animation-duration: .55s; animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+:root.pg-morph::view-transition-image-pair(*) { isolation: auto; }
+:root.pg-morph::view-transition-old(*), :root.pg-morph::view-transition-new(*) { height: 100%; object-fit: cover; object-position: top; mix-blend-mode: normal; }
+:root.pg-morph::view-transition-old(*) { animation: pg-vt-out .22s cubic-bezier(.65, 0, .35, 1) both; }
+:root.pg-morph::view-transition-new(*) { animation: pg-vt-in .4s cubic-bezier(.65, 0, .35, 1) .12s both; }
 :root.pg-morph::view-transition-old(root), :root.pg-morph::view-transition-new(root) { animation: none; }
+@keyframes pg-vt-out { to { opacity: 0; } }
+@keyframes pg-vt-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .pg-card.is-saving::after { animation: none; transform: none; opacity: .5; } }

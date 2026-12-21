@@ -33,7 +33,7 @@ function savedProjectNavigation(): { projects: ProjectNavigationItem[]; returnTo
     const saved = JSON.parse(sessionStorage.getItem(projectNavigationKey) || "{}");
     return {
       projects: Array.isArray(saved.projects) ? saved.projects : [],
-      returnTo: typeof saved.returnTo === "string" && /^\/(?:my-projects|projects)(?:\?|$)/.test(saved.returnTo) ? saved.returnTo : "/projects"
+      returnTo: typeof saved.returnTo === "string" && /^\/projects(?:\?|$)/.test(saved.returnTo) ? saved.returnTo : "/projects"
     };
   } catch { return { projects: [], returnTo: "/projects" }; }
 }
