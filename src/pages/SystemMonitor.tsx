@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { ExternalIcon } from "../components/Icons";
@@ -139,11 +140,11 @@ export function SystemMonitorPage() {
     </header>
 
     <section className="sm-stats" aria-label="Summary">
-      <Stat label="Devices OK" value={devices.value ? `${healthy}/${deviceList.length}` : "—"} tone={healthy < deviceList.length ? "warn" : "ok"} onClick={() => show("devices")} />
-      <Stat label="Open incidents" value={incidents.value ? String(openIncidents.length) : "—"} tone={openIncidents.some(item => item.severity === "critical") ? "crit" : openIncidents.length ? "warn" : "ok"} onClick={() => show("overview")} />
-      <Stat label="Services up" value={devices.value ? `${services.filter(item => item.running).length}/${services.length}` : "—"} tone={services.some(item => !item.running) ? "warn" : "ok"} onClick={() => show("services")} />
-      <Stat label="Apps up" value={apps.value ? `${appsUp}/${appList.length}` : "—"} tone={appsUp < appList.length ? "crit" : "ok"} onClick={() => show("applications")} />
-      <Stat label="Avg response" value={apps.value?.data.summary.average_response_ms != null ? `${apps.value.data.summary.average_response_ms.toFixed(1)} ms` : "—"} tone="ok" onClick={() => show("applications")} />
+      <Stat icon="devices" label="Devices OK" value={devices.value ? `${healthy}/${deviceList.length}` : "—"} tone={healthy < deviceList.length ? "warn" : "ok"} onClick={() => show("devices")} />
+      <Stat icon="incidents" label="Open incidents" value={incidents.value ? String(openIncidents.length) : "—"} tone={openIncidents.some(item => item.severity === "critical") ? "crit" : openIncidents.length ? "warn" : "ok"} onClick={() => show("overview")} />
+      <Stat icon="services" label="Services up" value={devices.value ? `${services.filter(item => item.running).length}/${services.length}` : "—"} tone={services.some(item => !item.running) ? "warn" : "ok"} onClick={() => show("services")} />
+      <Stat icon="apps" label="Apps up" value={apps.value ? `${appsUp}/${appList.length}` : "—"} tone={appsUp < appList.length ? "crit" : "ok"} onClick={() => show("applications")} />
+      <Stat icon="response" label="Avg response" value={apps.value?.data.summary.average_response_ms != null ? `${apps.value.data.summary.average_response_ms.toFixed(1)} ms` : "—"} tone="ok" onClick={() => show("applications")} />
     </section>
     {unreachable && <p className="sm-error">Monitor unreachable at {SYSTEM_MONITOR_SITE.replace("https://", "")}.</p>}
 
@@ -234,8 +235,22 @@ function SlidingTabs({ active, counts, onChange }: { active: string; counts: Rec
 
 const tabs = [["overview", "Overview"], ["devices", "Devices"], ["services", "Services"], ["applications", "Applications"], ["alerts", "Alerts"]] as const;
 
-function Stat({ label, value, tone, onClick }: { label: string; value: string; tone: "ok" | "warn" | "crit"; onClick: () => void }) {
-  return <button type="button" className={`sm-stat is-${tone}`} onClick={onClick}><strong>{value}</strong><span>{label}</span></button>;
+type StatIcon = "devices" | "incidents" | "services" | "apps" | "response";
+
+/** Small live glyphs: each moves the way its subject does (a blinking server, a turning gear, a heartbeat, a signal). */
+const statIcons: Record<StatIcon, React.ReactNode> = {
+  devices: <><rect x="4" y="4" width="16" height="6.5" rx="1.8" /><rect x="4" y="13.5" width="16" height="6.5" rx="1.8" /><circle className="sm-ico-led" cx="7.6" cy="7.25" r="1.05" /><circle className="sm-ico-led is-late" cx="7.6" cy="16.75" r="1.05" /><path d="M11.5 7.25h5M11.5 16.75h5" /></>,
+  incidents: <><circle className="sm-ico-ring" cx="12" cy="12" r="8" /><path d="M12 7.6v5.2" /><circle cx="12" cy="16.2" r=".6" className="sm-ico-fill" /></>,
+  services: <g className="sm-ico-spin"><circle cx="12" cy="12" r="3" /><path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6M6 6l1.8 1.8M16.2 16.2L18 18M6 18l1.8-1.8M16.2 7.8L18 6" /></g>,
+  apps: <path className="sm-ico-beat" pathLength="100" d="M2.5 12.5h4.2l2-4.5 3.2 9 2.4-6.2 1.6 1.7h5.6" />,
+  response: <><path className="sm-ico-bar" d="M6 18v-3" /><path className="sm-ico-bar is-2" d="M10 18v-6" /><path className="sm-ico-bar is-3" d="M14 18V9" /><path className="sm-ico-bar is-4" d="M18 18V6" /></>
+};
+
+function Stat({ icon, label, value, tone, onClick }: { icon: StatIcon; label: string; value: string; tone: "ok" | "warn" | "crit"; onClick: () => void }) {
+  return <button type="button" className={`sm-stat is-${tone}`} onClick={onClick}>
+    <svg className={`sm-stat-icon is-${icon}`} viewBox="0 0 24 24" aria-hidden="true">{statIcons[icon]}</svg>
+    <strong>{value}</strong><span>{label}</span>
+  </button>;
 }
 
 function Meter({ label, value, detail, warn, crit }: { label: string; value: number | null; detail?: string; warn?: number; crit?: number }) {
@@ -389,7 +404,7 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
     { label: "Temp", pick: (point: HistoryPoint) => point.temperature_c, max: 90, unit: "°C", tone: "is-temp" }
   ];
   const peak = (pick: (point: HistoryPoint) => number | null) => { const value = history?.map(pick).filter((item): item is number => typeof item === "number"); return value?.length ? Math.round(Math.max(...value)) : null; };
-  return <div className="sm-drawer-backdrop" onClick={onClose}>
+  return createPortal(<div className="sm-drawer-backdrop" onClick={onClose}>
     <aside className="sm-drawer" role="dialog" aria-modal="true" aria-labelledby="sm-drawer-title" onClick={event => event.stopPropagation()}>
       <header>
         <div><span className="sm-device-cat">{device.category}</span><h2 id="sm-drawer-title">{device.name}</h2><span className={`sm-state is-${state}`}><i aria-hidden="true" />{stateLabel[state]}</span></div>
@@ -406,7 +421,7 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
         {historyError ? <p className="sm-muted">Unavailable</p> : !history || !frame ? <p className="sm-muted">Loading…</p> : <div className={`sm-charts${historyLoading ? " is-loading" : ""}`}>
           {charts.map(chart => {
             const shown = hover !== null ? chart.pick(history[hover]) : null;
-            return <div className="sm-spark-row" key={chart.label}><span>{chart.label} <b>{hover !== null ? shown === null ? "—" : `${Math.round(shown)}${chart.unit}` : `max ${peak(chart.pick) ?? "—"}${chart.unit}`}</b></span>
+            return <div className="sm-spark-row" key={chart.label}><span>{chart.label} <b>{hover !== null ? shown === null ? "—" : `${Math.round(shown)}${chart.unit}` : (() => { const top = peak(chart.pick); return top === null ? "—" : `max ${top}${chart.unit}`; })()}</b></span>
               <Spark points={history} frame={frame} pick={chart.pick} max={chart.max} tone={chart.tone} unit={chart.unit} hover={hover} onHover={setHover} /></div>;
           })}
           <div className="sm-chart-axis"><span>{chartTime(frame.start, range)}</span><span>Now</span></div>
@@ -420,5 +435,5 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
         <div><dt>Last seen</dt><dd>{ago(device.last_successful_at, now)}</dd></div>
       </dl>
     </aside>
-  </div>;
+  </div>, document.body);
 }
