@@ -262,21 +262,67 @@ function DeviceTile({ device, now, onOpen }: { device: Device; now: number; onOp
   </button>;
 }
 
-function Spark({ points, pick, max, tone }: { points: HistoryPoint[]; pick: (point: HistoryPoint) => number | null; max: number; tone: string }) {
+const rangeMs: Record<string, number> = { "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000, "7d": 604_800_000 };
+const chartTime = (value: number, range: string) => new Intl.DateTimeFormat("en-MY", range === "7d"
+  ? { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" }
+  : { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kuala_Lumpur" }).format(value);
+
+/** Nearest sample to a moment, by binary search over the time-sorted points. */
+function nearestIndex(times: number[], target: number) {
+  let low = 0, high = times.length - 1;
+  while (low < high) { const middle = (low + high) >> 1; if (times[middle] < target) low = middle + 1; else high = middle; }
+  return low > 0 && target - times[low - 1] < times[low] - target ? low - 1 : low;
+}
+
+type ChartFrame = { start: number; end: number; times: number[] };
+
+/** A history line on a real time axis: gaps stay gaps, and the hovered moment is shared by every chart in the drawer. */
+function Spark({ points, frame, pick, max, tone, unit, hover, onHover }: { points: HistoryPoint[]; frame: ChartFrame; pick: (point: HistoryPoint) => number | null; max: number; tone: string; unit: string; hover: number | null; onHover: (index: number | null) => void }) {
   const width = 320, height = 56;
-  const values = points.map(pick);
-  const coords = values.flatMap((value, index) => value === null ? [] : [`${(index / Math.max(1, values.length - 1) * width).toFixed(1)},${(height - Math.min(value, max) / max * height).toFixed(1)}`]);
-  if (coords.length < 2) return <div className="sm-spark-empty">No data</div>;
-  return <svg className={`sm-spark ${tone}`} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-    <polyline points={`0,${height} ${coords.join(" ")} ${width},${height}`} className="sm-spark-fill" />
-    <polyline points={coords.join(" ")} className="sm-spark-line" />
-  </svg>;
+  const [inside, setInside] = useState(false);
+  const span = Math.max(1, frame.end - frame.start);
+  const x = (time: number) => (time - frame.start) / span * width;
+  const y = (value: number) => height - Math.min(Math.max(value, 0), max) / max * height;
+  const steps = frame.times.slice(1).map((time, index) => time - frame.times[index]).sort((left, right) => left - right);
+  const gap = (steps[steps.length >> 1] ?? 60_000) * 3;
+  const segments: string[][] = [];
+  let current: string[] = [];
+  points.forEach((point, index) => {
+    const value = pick(point);
+    if (value === null || (index > 0 && frame.times[index] - frame.times[index - 1] > gap)) { if (current.length) segments.push(current); current = []; }
+    if (value !== null) current.push(`${x(frame.times[index]).toFixed(1)},${y(value).toFixed(1)}`);
+  });
+  if (current.length) segments.push(current);
+  if (!segments.some(segment => segment.length > 1)) return <div className="sm-spark-empty">No data</div>;
+  const hovered = hover !== null ? pick(points[hover]) : null;
+  const move = (event: React.PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const target = frame.start + (event.clientX - box.left) / box.width * span;
+    onHover(nearestIndex(frame.times, target));
+  };
+  const left = hover !== null ? x(frame.times[hover]) / width * 100 : 0;
+  return <div className="sm-spark-wrap" onPointerMove={move} onPointerDown={move} onPointerEnter={() => setInside(true)} onPointerLeave={() => { setInside(false); onHover(null); }}>
+    <svg className={`sm-spark ${tone}`} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      {segments.map((segment, index) => {
+        const first = segment[0].split(",")[0], last = segment[segment.length - 1].split(",")[0];
+        return <g key={index}><polygon points={`${first},${height} ${segment.join(" ")} ${last},${height}`} className="sm-spark-fill" /><polyline points={segment.join(" ")} className="sm-spark-line" /></g>;
+      })}
+    </svg>
+    {hover !== null && <>
+      <i className="sm-spark-cursor" style={{ left: `${left}%` }} />
+      {hovered !== null && <i className={`sm-spark-dot ${tone}`} style={{ left: `${left}%`, top: `${y(hovered) / height * 100}%` }} />}
+      {inside && <span className={`sm-spark-tip${left > 55 ? " is-left" : ""}`} style={{ left: `${left}%` }}><b>{hovered === null ? "No data" : `${Math.round(hovered * 10) / 10}${unit}`}</b>{chartTime(frame.times[hover], points.length && frame.end - frame.start > 86_400_000 * 2 ? "7d" : "1h")}</span>}
+    </>}
+  </div>;
 }
 
 function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; onClose: () => void }) {
   const [range, setRange] = useState("24h");
   const [history, setHistory] = useState<HistoryPoint[] | null>(null);
   const [historyError, setHistoryError] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [hover, setHover] = useState<number | null>(null);
+  const historyCache = useRef(new Map<string, HistoryPoint[]>());
   const closeButton = useRef<HTMLButtonElement | null>(null);
   const opener = useRef<Element | null>(document.activeElement);
   const state = deviceState(device);
@@ -291,15 +337,32 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
   }, []);
   useEffect(() => {
     let alive = true;
-    setHistory(null); setHistoryError(false);
+    const key = `${device.id}:${range}`;
+    setHover(null); setHistoryError(false);
+    const cached = historyCache.current.get(key);
+    if (cached) { setHistory(cached); return; }
+    setHistoryLoading(true);
     api<Envelope<{ data: HistoryPoint[] }>>(`/api/staff/system-monitor/devices/${encodeURIComponent(device.id)}/history?range=${range}`)
-      .then(result => { if (!alive) return; const all = result.data.data ?? []; const step = Math.max(1, Math.ceil(all.length / 240)); setHistory(all.filter((_, index) => index % step === 0)); })
-      .catch(() => { if (alive) setHistoryError(true); });
+      .then(result => {
+        if (!alive) return;
+        const all = [...(result.data.data ?? [])].sort((left, right) => Date.parse(left.timestamp) - Date.parse(right.timestamp));
+        const step = Math.max(1, Math.ceil(all.length / 360));
+        const sampled = all.filter((_, index) => index % step === 0);
+        historyCache.current.set(key, sampled); setHistory(sampled);
+      })
+      .catch(() => { if (alive) setHistoryError(true); })
+      .finally(() => { if (alive) setHistoryLoading(false); });
     return () => { alive = false; };
   }, [device.id, range]);
   const metrics = device.metrics;
   const services = Object.entries(metrics?.services ?? {}).sort(([, left], [, right]) => Number(left === "active") - Number(right === "active"));
   const issues = (device.issues ?? []).map(issue => typeof issue === "string" ? issue : issue.message ?? "").filter(Boolean);
+  const frame: ChartFrame | null = history ? { start: now - rangeMs[range], end: now, times: history.map(point => Date.parse(point.timestamp)) } : null;
+  const charts = [
+    { label: "CPU", pick: (point: HistoryPoint) => point.cpu_percent, max: 100, unit: "%", tone: "is-cpu" },
+    { label: "RAM", pick: (point: HistoryPoint) => point.ram_percent, max: 100, unit: "%", tone: "is-ram" },
+    { label: "Temp", pick: (point: HistoryPoint) => point.temperature_c, max: 90, unit: "°C", tone: "is-temp" }
+  ];
   const peak = (pick: (point: HistoryPoint) => number | null) => { const value = history?.map(pick).filter((item): item is number => typeof item === "number"); return value?.length ? Math.round(Math.max(...value)) : null; };
   return <div className="sm-drawer-backdrop" onClick={onClose}>
     <aside className="sm-drawer" role="dialog" aria-modal="true" aria-labelledby="sm-drawer-title" onClick={event => event.stopPropagation()}>
@@ -315,11 +378,14 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
       </div>}
       <section className="sm-history">
         <div className="sm-history-head"><h3>History</h3><div className="sm-range" role="group" aria-label="History range">{["1h", "6h", "24h", "7d"].map(value => <button type="button" key={value} aria-pressed={range === value} onClick={() => setRange(value)}>{value}</button>)}</div></div>
-        {historyError ? <p className="sm-muted">History isn't available for this device right now.</p> : !history ? <p className="sm-muted">Loading history…</p> : <>
-          <div className="sm-spark-row"><span>CPU <b>max {peak(point => point.cpu_percent) ?? "—"}%</b></span><Spark points={history} pick={point => point.cpu_percent} max={100} tone="is-cpu" /></div>
-          <div className="sm-spark-row"><span>RAM <b>max {peak(point => point.ram_percent) ?? "—"}%</b></span><Spark points={history} pick={point => point.ram_percent} max={100} tone="is-ram" /></div>
-          <div className="sm-spark-row"><span>Temp <b>max {peak(point => point.temperature_c) ?? "—"}°C</b></span><Spark points={history} pick={point => point.temperature_c} max={90} tone="is-temp" /></div>
-        </>}
+        {historyError ? <p className="sm-muted">Unavailable</p> : !history || !frame ? <p className="sm-muted">Loading…</p> : <div className={`sm-charts${historyLoading ? " is-loading" : ""}`}>
+          {charts.map(chart => {
+            const shown = hover !== null ? chart.pick(history[hover]) : null;
+            return <div className="sm-spark-row" key={chart.label}><span>{chart.label} <b>{hover !== null ? shown === null ? "—" : `${Math.round(shown)}${chart.unit}` : `max ${peak(chart.pick) ?? "—"}${chart.unit}`}</b></span>
+              <Spark points={history} frame={frame} pick={chart.pick} max={chart.max} tone={chart.tone} unit={chart.unit} hover={hover} onHover={setHover} /></div>;
+          })}
+          <div className="sm-chart-axis"><span>{chartTime(frame.start, range)}</span><span>Now</span></div>
+        </div>}
       </section>
       {services.length > 0 && <section className="sm-services"><h3>Services</h3><ul>{services.map(([name, value]) => <li key={name} className={value === "active" ? "is-active" : "is-stopped"}><i aria-hidden="true" />{name.replace(/\.service$/, "")}<small>{value === "active" ? "Running" : value}</small></li>)}</ul></section>}
       <dl className="sm-facts">

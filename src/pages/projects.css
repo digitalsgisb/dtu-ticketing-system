@@ -6,13 +6,13 @@
 .pj-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: white; }
 
 
-.pj-toolbar .pj-search { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: #f4f8f9; color: #7d929d; transition: border-color .3s var(--ease-io), box-shadow .3s var(--ease-io), background .3s var(--ease-io); }
+.pj-toolbar .pj-search { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid transparent; border-radius: 10px; background: #f4f8f9; color: #7d929d; transition: border-color .14s var(--ease-io), box-shadow .14s var(--ease-io), background .14s var(--ease-io); }
 .pj-toolbar .pj-search svg { flex: 0 0 auto; width: 16px; height: 16px; }
 .pj-toolbar .pj-search input { height: 36px; font-size: 13px; color: var(--navy); }
 .pj-toolbar .pj-search:focus-within { border-color: #79b9b8; background: white; box-shadow: 0 0 0 3px rgba(73, 164, 167, .12); }
 
 .pj-filters { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.pj-pill { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 6px 0 10px; border: 1px solid #e0e9ec; border-radius: 99px; background: white; color: #7b8f99; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .3s var(--ease-io), background .3s var(--ease-io); }
+.pj-pill { position: relative; display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 6px 0 10px; border: 1px solid #e0e9ec; border-radius: 99px; background: white; color: #7b8f99; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color .14s var(--ease-io), background .14s var(--ease-io); }
 .pj-pill:hover { border-color: #b9d2d4; }
 .pj-pill select { appearance: none; -webkit-appearance: none; max-width: 150px; min-height: 0; padding: 0 16px 0 0; border: 0; border-radius: 0; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23577584' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 2px center; color: var(--navy); font-size: 12px; font-weight: 700; cursor: pointer; }
 .pj-pill select:focus { outline: 0; }
@@ -22,7 +22,7 @@
 
 .pj-result { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; margin-left: auto; padding: 0 6px; color: #7a8e98; font-size: 12px; white-space: nowrap; }
 .pj-result strong { color: var(--navy); }
-.pj-result button { padding: 5px 10px; border: 0; border-radius: 8px; color: #1f7378; background: #e8f5f3; font-size: 12px; font-weight: 700; transition: background .3s var(--ease-io); }
+.pj-result button { padding: 5px 10px; border: 0; border-radius: 8px; color: #1f7378; background: #e8f5f3; font-size: 12px; font-weight: 700; transition: background .14s var(--ease-io); }
 .pj-result button:hover { background: #d6eeea; }
 
 .pj-filter-toggle { display: none; }
@@ -40,12 +40,12 @@
 .pj-team.is-empty { color: #94a5ad; font-style: italic; }
 
 /* Calmer card motion: one curve, smaller travel. */
-.project-card { transition: transform .45s var(--ease-io), box-shadow .45s var(--ease-io), border-color .45s var(--ease-io); }
+.project-card { transition: transform .2s var(--ease-io), box-shadow .2s var(--ease-io), border-color .2s var(--ease-io); }
 .project-card:hover { transform: translateY(-2px); }
-.project-card-image img { transition: transform .6s var(--ease-io); }
+.project-card-image img { transition: transform .24s var(--ease-io); }
 
 /* Project detail: the incoming project eases in; the outgoing one dims without jumping. */
-.project-detail-stage { animation: pj-stage-in .5s var(--ease-io) backwards; transition: opacity .3s var(--ease-io), filter .3s var(--ease-io); transform: none; }
+.project-detail-stage { animation: pj-stage-in .24s var(--ease-io) backwards; transition: opacity .14s var(--ease-io), filter .14s var(--ease-io); transform: none; }
 .project-detail-stage.is-switching { opacity: .5; filter: saturate(.7); transform: none; pointer-events: none; }
 @keyframes pj-stage-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
