@@ -245,6 +245,27 @@ function Meter({ label, value, detail, warn, crit }: { label: string; value: num
   </div>;
 }
 
+/** An address that copies itself on click, with a brief "Copied" confirmation; never opens the row it sits in. */
+function CopyText({ text, className = "" }: { text: string; className?: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = async (event: React.MouseEvent) => {
+    event.stopPropagation();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const field = Object.assign(document.createElement("textarea"), { value: text });
+      document.body.append(field); field.select(); document.execCommand("copy"); field.remove();
+    }
+    setCopied(true); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setCopied(false), 1400);
+  };
+  return <button type="button" className={`sm-copy ${className}${copied ? " is-copied" : ""}`} onClick={copy} aria-label={`Copy ${text}`} title="Copy">
+    <span>{text}</span>
+    <svg viewBox="0 0 16 16" aria-hidden="true">{copied ? <path d="M3.5 8.5l3 3 6-7" /> : <><rect x="5" y="5" width="8" height="8" rx="1.6" /><path d="M10.5 3.5V3a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v5.5a1 1 0 0 0 1 1h.5" /></>}</svg>
+    <em aria-live="polite">{copied ? "Copied" : ""}</em>
+  </button>;
+}
+
 const connectionLabel: Record<string, string> = { online: "Online", unstable: "Unstable", unreachable: "Unreachable" };
 
 function DeviceRow({ device, onOpen }: { device: Device; onOpen: () => void }) {
@@ -255,7 +276,7 @@ function DeviceRow({ device, onOpen }: { device: Device; onOpen: () => void }) {
     : <td className={`sm-usage${meterTone(value, warn, crit)}`}><strong>{value}%</strong><i><b style={{ width: `${Math.min(100, value)}%` }} /></i></td>;
   const temperature = pct(metrics?.temperature_c);
   return <tr className={`is-${state}`} onClick={onOpen}>
-    <td><strong className="sm-device-name">{device.name}</strong><small className="sm-device-host">{device.host ?? device.category}</small></td>
+    <td><strong className="sm-device-name">{device.name}</strong>{device.host ? <CopyText text={device.host} className="sm-device-host" /> : <small className="sm-device-host">{device.category}</small>}</td>
     <td><span className={`sm-conn is-${device.status}`}><i aria-hidden="true" />{connectionLabel[device.status] ?? device.status}</span></td>
     <td><span className={`sm-badge is-${state === "down" ? "critical" : state}`}>{state === "down" ? "Critical" : stateLabel[state]}</span></td>
     {usage(pct(metrics?.cpu_percent))}{usage(pct(metrics?.ram_percent))}{usage(pct(metrics?.disk_percent))}
@@ -393,7 +414,7 @@ function DeviceDrawer({ device, now, onClose }: { device: Device; now: number; o
       </section>
       {services.length > 0 && <section className="sm-services"><h3>Services</h3><ul>{services.map(([name, value]) => <li key={name} className={value === "active" ? "is-active" : "is-stopped"}><i aria-hidden="true" />{name.replace(/\.service$/, "")}<small>{value === "active" ? "Running" : value}</small></li>)}</ul></section>}
       <dl className="sm-facts">
-        <div><dt>Address</dt><dd className="sm-mono">{device.host ?? "—"}</dd></div>
+        <div><dt>Address</dt><dd className="sm-mono">{device.host ? <CopyText text={device.host} /> : "—"}</dd></div>
         <div><dt>Hostname</dt><dd className="sm-mono">{metrics?.hostname ?? "—"}</dd></div>
         <div><dt>Uptime</dt><dd>{uptime(metrics?.uptime_seconds)}</dd></div>
         <div><dt>Last seen</dt><dd>{ago(device.last_successful_at, now)}</dd></div>
