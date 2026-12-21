@@ -142,9 +142,9 @@ export function SystemMonitorPage() {
     </header>
 
     <section className="sm-stats" aria-label="Summary">
-      <Stat label="Devices healthy" value={devices.value ? `${healthy}/${deviceList.length}` : "—"} tone={healthy < deviceList.length ? "warn" : "ok"} onClick={() => show("devices")} />
+      <Stat label="Devices OK" value={devices.value ? `${healthy}/${deviceList.length}` : "—"} tone={healthy < deviceList.length ? "warn" : "ok"} onClick={() => show("devices")} />
       <Stat label="Open incidents" value={incidents.value ? String(openIncidents.length) : "—"} tone={openIncidents.some(item => item.severity === "critical") ? "crit" : openIncidents.length ? "warn" : "ok"} onClick={() => show("overview")} />
-      <Stat label="Services running" value={devices.value ? `${services.filter(item => item.running).length}/${services.length}` : "—"} tone={services.some(item => !item.running) ? "warn" : "ok"} onClick={() => show("services")} />
+      <Stat label="Services up" value={devices.value ? `${services.filter(item => item.running).length}/${services.length}` : "—"} tone={services.some(item => !item.running) ? "warn" : "ok"} onClick={() => show("services")} />
       <Stat label="Apps up" value={apps.value ? `${appsUp}/${appList.length}` : "—"} tone={appsUp < appList.length ? "crit" : "ok"} onClick={() => show("applications")} />
       <Stat label="Avg response" value={apps.value?.data.summary.average_response_ms != null ? `${apps.value.data.summary.average_response_ms.toFixed(1)} ms` : "—"} tone="ok" onClick={() => show("applications")} />
     </section>
