@@ -95,15 +95,12 @@ export function SystemMonitorPage() {
   const incidents = usePoll<{ incidents: Incident[] }>("/api/staff/system-monitor/incidents", 15_000);
   const apps = usePoll<Applications>("/api/staff/system-monitor/applications", 30_000);
   const alerts = usePoll<Alert[]>("/api/staff/system-monitor/notifications", 30_000);
-  const [category, setCategory] = useState("All");
   const [selected, setSelected] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
   const tab = tabs.some(([key]) => key === params.get("tab")) ? params.get("tab")! : "overview";
 
   const deviceList = devices.value?.data ?? [];
   const sorted = useMemo(() => [...deviceList].sort((left, right) => stateRank[deviceState(left)] - stateRank[deviceState(right)] || left.name.localeCompare(right.name)), [deviceList]);
-  const categories = useMemo(() => ["All", ...[...new Set(deviceList.map(device => device.category))].sort()], [deviceList]);
-  const visible = category === "All" ? sorted : sorted.filter(device => device.category === category);
   const byCategory = useMemo(() => {
     const groups = new Map<string, Device[]>();
     for (const device of deviceList) groups.set(device.category, [...(groups.get(device.category) ?? []), device]);
@@ -169,16 +166,18 @@ export function SystemMonitorPage() {
         <h2>By category</h2>
         {loading(devices.value, devices.error) ?? <table className="sm-table">
           <thead><tr><th>Category</th><th>Healthy</th><th>Issues</th></tr></thead>
-          <tbody>{byCategory.map(([name, members]) => { const ok = members.filter(device => deviceState(device) === "healthy").length; return <tr key={name} onClick={() => { setCategory(name); show("devices"); }}>
+          <tbody>{byCategory.map(([name, members]) => { const ok = members.filter(device => deviceState(device) === "healthy").length; return <tr key={name}>
             <td>{name}</td><td>{ok}/{members.length}</td><td className={ok < members.length ? "is-bad" : ""}>{members.length - ok}</td>
           </tr>; })}</tbody>
         </table>}
       </section>
     </div>}
 
-    {tab === "devices" && <section>
-      {categories.length > 2 && <div className="sm-cats" role="group" aria-label="Filter by category">{categories.map(name => <button type="button" key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>{name}</button>)}</div>}
-      {loading(devices.value, devices.error) ?? <div className="sm-device-grid">{visible.map(device => <DeviceTile key={device.id} device={device} now={now} onOpen={() => setSelected(device.id)} />)}</div>}
+    {tab === "devices" && <section className="sm-glass sm-devices">
+      {loading(devices.value, devices.error) ?? <div className="sm-scroll"><table className="sm-device-table">
+        <thead><tr><th>Device</th><th>Connection</th><th>Health</th><th>CPU</th><th>RAM</th><th>Disk</th><th>Temp</th><th>Uptime</th><th>Failures</th><th><span className="sr-only">Open</span></th></tr></thead>
+        <tbody>{sorted.map(device => <DeviceRow key={device.id} device={device} onOpen={() => setSelected(device.id)} />)}</tbody>
+      </table></div>}
     </section>}
 
     {tab === "services" && (loading(devices.value, devices.error) ?? <div className="sm-service-groups">{serviceGroups.map(group => <section className="sm-glass sm-service-group" key={group.device.id}>
@@ -246,20 +245,25 @@ function Meter({ label, value, detail, warn, crit }: { label: string; value: num
   </div>;
 }
 
-function DeviceTile({ device, now, onOpen }: { device: Device; now: number; onOpen: () => void }) {
+const connectionLabel: Record<string, string> = { online: "Online", unstable: "Unstable", unreachable: "Unreachable" };
+
+function DeviceRow({ device, onOpen }: { device: Device; onOpen: () => void }) {
   const state = deviceState(device);
-  const metrics = device.metrics;
-  const services = Object.entries(metrics?.services ?? {});
-  const stopped = services.filter(([, value]) => value !== "active").length;
+  const metrics = state === "down" ? null : device.metrics;
+  const failures = device.consecutive_failures ?? 0;
+  const usage = (value: number | null, warn = 80, crit = 90) => value === null ? <td className="sm-dash">—</td>
+    : <td className={`sm-usage${meterTone(value, warn, crit)}`}><strong>{value}%</strong><i><b style={{ width: `${Math.min(100, value)}%` }} /></i></td>;
   const temperature = pct(metrics?.temperature_c);
-  const num = (label: string, value: number | null, unit = "%", warn = 80, crit = 90) => <div className={`sm-num${meterTone(value, warn, crit)}`}><strong>{value === null ? "—" : `${value}${unit}`}</strong><span>{label}</span></div>;
-  return <button type="button" className={`sm-device is-${state}`} onClick={onOpen} aria-label={`${device.name}, ${stateLabel[state]}`}>
-    <div className="sm-device-top"><span className="sm-device-cat">{device.category}</span><span className={`sm-state is-${state}`}><i aria-hidden="true" />{stateLabel[state]}</span></div>
-    <h3>{device.name}</h3>
-    {state === "down" ? <div className="sm-nums"><div className="sm-num is-crit"><strong>{duration(device.last_successful_at ?? undefined, now) || "—"}</strong><span>Offline</span></div></div>
-      : <div className="sm-nums">{num("CPU", pct(metrics?.cpu_percent))}{num("RAM", pct(metrics?.ram_percent))}{num("Disk", pct(metrics?.disk_percent))}{num("Temp", temperature, "°", 70, 80)}</div>}
-    {state !== "down" && <div className="sm-device-facts"><span>Up {uptime(metrics?.uptime_seconds)}</span><span className={stopped ? "is-warn" : ""}>{services.length - stopped}/{services.length} services</span></div>}
-  </button>;
+  return <tr className={`is-${state}`} onClick={onOpen}>
+    <td><strong className="sm-device-name">{device.name}</strong><small className="sm-device-host">{device.host ?? device.category}</small></td>
+    <td><span className={`sm-conn is-${device.status}`}><i aria-hidden="true" />{connectionLabel[device.status] ?? device.status}</span></td>
+    <td><span className={`sm-badge is-${state === "down" ? "critical" : state}`}>{state === "down" ? "Critical" : stateLabel[state]}</span></td>
+    {usage(pct(metrics?.cpu_percent))}{usage(pct(metrics?.ram_percent))}{usage(pct(metrics?.disk_percent))}
+    <td className={temperature === null ? "sm-dash" : `sm-temp${meterTone(temperature, 70, 80)}`}>{temperature === null ? "—" : `${temperature}°C`}</td>
+    <td className={metrics ? "" : "sm-dash"}>{metrics ? uptime(metrics.uptime_seconds) : "—"}</td>
+    <td className={failures ? "sm-fail" : "sm-dim"}>{failures.toLocaleString()}</td>
+    <td><button type="button" className="sm-row-open" aria-label={`Open ${device.name}`} onClick={event => { event.stopPropagation(); onOpen(); }}>›</button></td>
+  </tr>;
 }
 
 const rangeMs: Record<string, number> = { "1h": 3_600_000, "6h": 21_600_000, "24h": 86_400_000, "7d": 604_800_000 };
