@@ -7,6 +7,7 @@ import { requireRole } from "./security.js";
 import { malaysiaDate } from "./time.js";
 import { audit } from "./services.js";
 import type { AuthenticatedRequest } from "./types.js";
+import { attentionReport, monthlyAttentionRouter } from "./monthlyAttention.js";
 import { departmentReport, monthlyDepartmentsRouter } from "./monthlyDepartments.js";
 import { groupLinksFor, replaceGroupLinks } from "./projectGroups.js";
 import { maxSystemLinks, parseSystemLinks, systemLinkSchema } from "./systemLinks.js";
@@ -14,6 +15,7 @@ import { maxSystemLinks, parseSystemLinks, systemLinkSchema } from "./systemLink
 export const monthlyReviewRouter = Router();
 monthlyReviewRouter.use(requireRole("admin", "lead"));
 monthlyReviewRouter.use(monthlyDepartmentsRouter);
+monthlyReviewRouter.use(monthlyAttentionRouter);
 monthlyReviewRouter.get("/", (req, res) => {
   const month = req.query.month ?? malaysiaDate().slice(0, 7);
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2000-01" || month > "2099-12") {
@@ -25,9 +27,9 @@ monthlyReviewRouter.get("/", (req, res) => {
   const bounds = { start, end };
   const projects = db.prepare(`
     SELECT p.id, p.project_no, p.name, p.description, p.department_name, p.reporting_category, p.group_id,
-      p.due_date, ${ownerNamesSql("owner")} AS owner_name, p.created_at,
+      p.start_date, p.due_date, ${ownerNamesSql("owner")} AS owner_name, p.created_at,
       u.status, u.progress, u.body AS current_update, u.next_action, u.created_at AS snapshot_at,
-      b.progress AS baseline_progress,
+      b.progress AS baseline_progress, b.status AS baseline_status,
       (SELECT COUNT(*) FROM project_updates m WHERE m.project_id = p.id
         AND m.created_at >= datetime(@start, '-8 hours') AND m.created_at < datetime(@end, '-8 hours')) AS month_updates,
       (SELECT i.id FROM project_update_images i JOIN project_updates h ON h.id = i.project_update_id
@@ -68,7 +70,7 @@ monthlyReviewRouter.get("/", (req, res) => {
     .map(group => ({ ...group, links: groupLinks.get(group.id) ?? [], project_ids: portfolio.filter(project => project.group_id === group.id).map(project => project.id) }));
   const roadmap = db.prepare(`SELECT id, title, note, start_date, end_date, state, project_id, group_id, updated_at
     FROM roadmap_items ORDER BY start_date, id`).all();
-  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups, roadmap, ...departmentReport(month) });
+  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups, roadmap, ...departmentReport(month), ...attentionReport(month) });
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "Enter a real date");

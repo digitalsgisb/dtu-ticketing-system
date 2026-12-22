@@ -11,7 +11,7 @@ import { buildBranches, type TreeData } from "../src/pages/review/departments";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
-// jsdom has no WebGL, which is also how a computer without 3D behaves: the page must fall back to the tiles.
+// jsdom has no WebGL, which is also how a computer without 3D behaves: the Christmas tree must fall back to its tiles.
 const item = (id: number, name: string, progress: number, status = "in_progress"): Item => ({ id, name, progress, status, department_name: "DTU", reporting_category: "Software", created_at: "2026-09-01", current_update: `${name} news` });
 const projects = [item(1, "OEE", 60), item(2, "Red Tag", 20, "on_hold"), item(3, "Old idea", 5, "cancelled"), item(4, "Kanban", 0, "planned")];
 const department = (id: number, code: string, name: string, champion_name: string | null = null) => ({ id, code, name, tier: id === 3 ? 3 : 1, subtitle: "", champion_name, champion_photo: null });
@@ -36,7 +36,7 @@ afterEach(async () => { await act(async () => { root.unmount(); resetGroupEditin
 const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 async function render() {
   await act(async () => root.render(<MemoryRouter initialEntries={["/monthly-review?month=2026-12"]}><MonthlyReviewPage /><GroupEditorHost /></MemoryRouter>));
-  await vi.waitFor(() => expect(host.querySelector(".dt-stage.is-tiles")).toBeTruthy(), 5000); await flush();
+  await vi.waitFor(() => expect(host.querySelector(".dt-stage.is-chart")).toBeTruthy(), 5000); await flush();
 }
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(entry => entry.textContent?.trim() === text || entry.getAttribute("aria-label")?.startsWith(text));
 async function click(text: string) { expect(button(text), text).toBeTruthy(); await act(async () => button(text)!.click()); }
@@ -52,17 +52,38 @@ it("hangs shared projects on every department using them but averages only the o
   expect(unplaced.map(entry => entry.name)).toEqual(["Kanban"]);
 });
 
-it("opens on the Digital Tree, falls back to tiles without 3D, and moves between departments with the keyboard", async () => {
+it("opens on the organisation chart and moves between departments with the keyboard", async () => {
   await render();
   expect(host.querySelector("h2")?.textContent).toBe("2 projects in 2 of 3 departments");
   expect(button("Production 1, 2 projects, no champion yet")).toBeTruthy();
-  expect(button("Show the tree")).toBeUndefined();
+  expect([...host.querySelectorAll(".oc-division")].map(group => [group.querySelector(".oc-head")!.textContent, [...group.querySelectorAll(".oc-name")].map(name => name.textContent)])).toEqual([["Manufacturing", ["Production 1", "SHE"]], ["", ["BD"]]]);
+  expect([...host.querySelectorAll(".oc-division > ul > li")].map(entry => entry.querySelectorAll(".oc-projects li").length)).toEqual([2, 1, 0]);
+  expect(host.querySelector(".oc-card.is-bare")!.textContent).toBe("BDNone yet");
   await click("Production 1");
   expect(screen()).toContain("No champion yet"); expect(screen()).toContain("18 of 24 users (75%)"); expect(screen()).toContain("Shared by SHE"); expect(screen()).toContain("OEE news");
   await press("ArrowRight"); expect(screen()).toContain("Sara");
   await press("ArrowRight"); expect(screen()).toContain("DTU has no project here yet.");
   await press("ArrowRight"); expect(screen()).toContain("Production 1");
   await press("Escape"); expect(screen()).toBe("");
+});
+
+it("presents in full screen and leaves both together", async () => {
+  let full: Element | null = null;
+  const change = () => document.dispatchEvent(new Event("fullscreenchange"));
+  const leave = vi.fn(async () => { full = null; change(); });
+  Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => full });
+  Object.assign(document, { exitFullscreen: leave });
+  document.documentElement.requestFullscreen = vi.fn(async () => { full = document.documentElement; change(); });
+  await render();
+  const presenting = () => Boolean(host.querySelector(".rv.is-presenting"));
+  await click("Present"); await flush(); expect(presenting()).toBe(true); expect(full).toBeTruthy();
+  // Esc closes the department first, then the presentation.
+  await click("Production 1"); await press("Escape"); expect(screen()).toBe(""); expect(presenting()).toBe(true);
+  await press("Escape"); await flush(); expect(presenting()).toBe(false); expect(leave).toHaveBeenCalledTimes(1);
+  await click("Present"); await flush(); await act(async () => { full = null; change(); }); expect(presenting()).toBe(false);
+  // A browser that refuses full screen still presents.
+  document.documentElement.requestFullscreen = vi.fn(async () => { throw new TypeError("not allowed"); });
+  await click("Present"); await flush(); expect(presenting()).toBe(true);
 });
 
 it("saves only what changed, shows it at once, and puts it back when the server refuses", async () => {

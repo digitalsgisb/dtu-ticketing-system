@@ -538,6 +538,38 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_adoption (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (project_id, department_id, month)
 )`);
+// Needs attention: issues and decisions people add, what a flagged project needs, and the banner's edited wins and concerns.
+db.exec(`CREATE TABLE IF NOT EXISTS attention_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL CHECK(kind IN ('issue','decision')),
+  need TEXT NOT NULL,
+  project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+  owner_name TEXT NOT NULL DEFAULT '',
+  due_date TEXT,
+  month TEXT NOT NULL,
+  resolved_month TEXT,
+  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS attention_notes (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  need TEXT NOT NULL DEFAULT '',
+  owner_name TEXT NOT NULL DEFAULT '',
+  due_date TEXT,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (project_id, month)
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS monthly_highlights (
+  month TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('wins','concerns')),
+  items TEXT NOT NULL,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (month, kind)
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   group_id INTEGER NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,
@@ -618,6 +650,8 @@ function seedDepartments() {
   // DTU stays a department in Admin, but tier 0 keeps it off the tree and out of the project lists.
   db.prepare("INSERT OR IGNORE INTO departments(name, code) VALUES (?, ?)").run("Digital Transformation Unit", "DTU");
   db.prepare("UPDATE departments SET tree_tier = 0 WHERE code = 'DTU'").run();
+  // Left over from before the fixed list: "Production" could be Production 1 or 2, and "Management" is not a department.
+  db.prepare("UPDATE departments SET tree_tier = 0 WHERE tree_tier IS NULL AND lower(trim(name)) IN ('production', 'management')").run();
   departmentList.forEach((item, index) => {
     const rows = db.prepare("SELECT id, name, code, tree_tier FROM departments").all() as { id: number; name: string; code: string; tree_tier: number | null }[];
     const known = rows.find(row => row.code.toUpperCase() === item.code) ?? rows.find(row => row.name.toLowerCase() === item.name.toLowerCase() || departmentCodeFor(row.name) === item.code);
@@ -644,7 +678,7 @@ export async function seedDatabase() {
 export function resetDatabaseForTests() {
   if (process.env.NODE_ENV !== "test") return;
   for (const table of [
-    "project_adoption", "project_departments", "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
+    "attention_items", "attention_notes", "monthly_highlights", "project_adoption", "project_departments", "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
     "dtu_logs", "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
     "import_batches", "users", "departments", "counters"
   ]) {
