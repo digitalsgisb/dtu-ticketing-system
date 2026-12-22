@@ -74,6 +74,23 @@ monthlyReviewRouter.get("/", (req, res) => {
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "Enter a real date");
+const projectDatesSchema = z.object({ dates: z.array(z.object({ projectId: z.number().int().positive(), startDate: isoDate.nullable(), dueDate: isoDate.nullable() })).min(1).max(500) });
+
+/** Start and end dates for several projects at once: all are saved or none. Unlike a project edit, this emails nobody. */
+monthlyReviewRouter.put("/project-dates", (req, res) => {
+  const parsed = projectDatesSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter real dates" });
+  const { dates } = parsed.data;
+  if (dates.some(entry => entry.startDate && entry.dueDate && entry.dueDate < entry.startDate)) return res.status(400).json({ error: "The end date must be on or after the start date" });
+  const known = db.prepare("SELECT id FROM projects WHERE id = ?");
+  if (dates.some(entry => !known.get(entry.projectId))) return res.status(404).json({ error: "One of the projects no longer exists" });
+  const save = db.prepare("UPDATE projects SET start_date = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+  db.transaction(() => { for (const entry of dates) save.run(entry.startDate, entry.dueDate, entry.projectId); })();
+  const user = (req as unknown as AuthenticatedRequest).user;
+  for (const { projectId, ...entry } of dates) audit(user, "project_dates_changed", "project", projectId, entry, req.ip);
+  res.json({ ok: true });
+});
+
 const roadmapSchema = z.object({
   title: z.string().trim().min(1).max(160),
   note: z.string().trim().max(1000).default(""),

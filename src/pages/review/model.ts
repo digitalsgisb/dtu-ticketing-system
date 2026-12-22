@@ -74,8 +74,10 @@ const itemTone = (state: RoadmapItem["state"]): Tone => state === "done" ? "done
 
 /** One band per portfolio, then projects outside portfolios, then items linked to nothing. */
 export function roadmapBands(items: RoadmapItem[], projects: Item[], groups: ProjectGroup[]) {
-  const dated = projects.filter(project => ["in_progress", "planned"].includes(project.status ?? "") && project.start_date && project.due_date);
-  const undated = projects.filter(project => ["in_progress", "planned"].includes(project.status ?? "") && !(project.start_date && project.due_date)).length;
+  const shown = projects.filter(project => project.status !== "cancelled");
+  // An end before its start can't be drawn, so it counts as missing.
+  const dated = shown.filter(project => project.start_date && project.due_date && project.due_date.slice(0, 10) >= project.start_date.slice(0, 10));
+  const undated = shown.length - dated.length;
   const projectById = new Map(projects.map(project => [project.id, project]));
   const itemBar = (item: RoadmapItem): RoadmapBar => ({ key: `i-${item.id}`, title: item.title, note: item.note, start: toDay(item.start_date), end: item.end_date ? toDay(item.end_date) : null, tone: itemTone(item.state), kind: "item", item, project: item.project_id ? projectById.get(item.project_id) : undefined });
   const projectBar = (project: Item): RoadmapBar => ({ key: `p-${project.id}`, title: project.name ?? "Project", start: toDay(project.start_date!), end: toDay(project.due_date!), tone: statusTone(project.status), kind: "project", project });

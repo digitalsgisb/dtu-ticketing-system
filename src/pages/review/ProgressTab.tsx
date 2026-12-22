@@ -1,8 +1,10 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 import { formatDate } from "../../api";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
 import { levelLabel, levelMix, type Health } from "./attention";
+import { DepartmentIcon } from "./departmentIcons";
+import { byDepartment, shortName, type TreeData } from "./departments";
 import { change, progressRows, statusLabel, statusMix, statusTone, toneLabel, type ProgressRow } from "./model";
 
 const Change = ({ value }: { value: number | null }) => value === null ? <span className="rv-change is-none">—</span>
@@ -68,13 +70,14 @@ export function ProgressTab({ items, health, groups, onOpen }: { items: Item[]; 
   </section>;
 }
 
-/** Projects in delivery: on hold first, then in progress; monitoring folded into one line. */
-export function WorkingNow({ items, groups, onOpen }: { items: Item[]; groups: ProjectGroup[]; onOpen: (id: number, order: number[]) => void }) {
+/** Projects in delivery under their departments: on hold first, then in progress; monitoring folded into one line. */
+export function WorkingNow({ items, data, groups, onOpen }: { items: Item[]; data: TreeData; groups: ProjectGroup[]; onOpen: (id: number, order: number[]) => void }) {
   const [showMonitoring, setShowMonitoring] = useState(false);
   const active = items.filter(item => item.status === "on_hold" || item.status === "in_progress")
     .sort((a, b) => Number(b.status === "on_hold") - Number(a.status === "on_hold") || (b.progress ?? 0) - (a.progress ?? 0));
   const monitoring = items.filter(item => item.status === "complete_monitoring");
-  const order = [...active, ...(showMonitoring ? monitoring : [])].map(item => item.id);
+  const working = byDepartment(active, data), watched = byDepartment(monitoring, data);
+  const order = [...working, ...(showMonitoring ? watched : [])].flatMap(entry => entry.items.map(item => item.id));
   const groupName = (id?: number | null) => groups.find(group => group.id === id)?.name;
   const card = (item: Item) => <li key={item.id}><button className={`rv-work is-${statusTone(item.status)}`} onClick={() => onOpen(item.id, order)}>
     <div className="rv-work-head">
@@ -88,15 +91,20 @@ export function WorkingNow({ items, groups, onOpen }: { items: Item[]; groups: P
     </dl>
     {item.progress_updated_at && <time className="rv-work-date">Updated {formatDate(item.progress_updated_at)}</time>}
   </button></li>;
+  // A department is as wide as its projects need, so small ones share a row.
+  const departments = (list: typeof working, compact = "") => <div className={`rv-work-departments${compact}`}>{list.map(({ department, items: own }) => <section key={department?.id ?? 0} aria-label={department?.name ?? "No department"} style={{ "--two": Math.min(own.length, 2), "--three": Math.min(own.length, 3) } as CSSProperties}>
+    {(department || list.length > 1) && <h2 className="rv-work-department">{department && <DepartmentIcon code={department.code} />}{department ? shortName(department) : "No department"}<span>{own.length}</span></h2>}
+    <ul className="rv-work-list">{own.map(card)}</ul>
+  </section>)}</div>;
   return <section className="rv-section" aria-label="Working on now">
     <div className="rv-summary">
       <p><strong>{active.filter(item => item.status === "in_progress").length}</strong> in progress</p>
       <p><strong>{active.filter(item => item.status === "on_hold").length}</strong> on hold</p>
     </div>
-    {active.length ? <ul className="rv-work-list">{active.map(card)}</ul> : <p className="rv-empty">Nothing is in progress or on hold right now.</p>}
+    {active.length ? departments(working) : <p className="rv-empty">Nothing is in progress or on hold right now.</p>}
     {monitoring.length > 0 && <div className="rv-monitoring">
       <button className="rv-text-button" aria-expanded={showMonitoring} onClick={() => setShowMonitoring(value => !value)}><span className="rv-caret" aria-hidden="true" />{monitoring.length} in monitoring</button>
-      {showMonitoring && <ul className="rv-work-list is-compact">{monitoring.map(card)}</ul>}
+      {showMonitoring && departments(watched, " is-compact")}
     </div>}
   </section>;
 }

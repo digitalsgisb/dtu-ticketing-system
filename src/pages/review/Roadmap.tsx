@@ -4,6 +4,7 @@ import { Modal } from "../../components/UI";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
+import { ProjectDates, type ProjectDate } from "./ProjectDates";
 import { fromDay, isoWeek, roadmapBands, shortDate, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
 
 type Draft = { id?: number; title: string; note: string; start_date: string; end_date: string; state: RoadmapItem["state"]; link: string };
@@ -14,11 +15,14 @@ const body = (draft: Draft) => ({ title: draft.title.trim(), note: draft.note.tr
 const fromDraft = (draft: Draft, id: number): RoadmapItem => { const sent = body(draft); return { id, title: sent.title, note: sent.note, start_date: sent.startDate, end_date: sent.endDate, state: sent.state, project_id: sent.projectId, group_id: sent.groupId }; };
 type Drag = { id: number; mode: "move" | "start" | "end"; x: number; perDay: number; start: number; end: number | null; dx: number };
 
-/** Weekly timeline from last month to the month after next. Your items are solid; project dates show lighter. */
-export function Roadmap({ month, items: saved, projects, groups, onOpenProject }: { month: string; items: RoadmapItem[]; projects: Item[]; groups: ProjectGroup[]; onOpenProject: (id: number, order: number[]) => void }) {
+/** Weekly timeline from last month to the month after next. Each project runs from its start to its end in its status colour; extra plans show lighter. */
+export function Roadmap({ month, items: saved, projects: savedProjects, groups, onOpenProject }: { month: string; items: RoadmapItem[]; projects: Item[]; groups: ProjectGroup[]; onOpenProject: (id: number, order: number[]) => void }) {
   const [items, setItems] = useState(saved);
   const pending = useRef(0);
   useEffect(() => { if (!pending.current) setItems(saved); }, [saved]);
+  const [projects, setProjects] = useState(savedProjects);
+  useEffect(() => { if (!pending.current) setProjects(savedProjects); }, [savedProjects]);
+  const [dating, setDating] = useState<{ focusId?: number; draft?: ProjectDate[] } | null>(null);
   const [editing, setEditing] = useState(false);
   const [shift, setShift] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -66,6 +70,13 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
       async () => { const row = await api<RoadmapItem>("/api/staff/monthly-review/roadmap", json("POST", body(next))); setItems(list => list.map(item => item.id === temp ? row : item)); notify("success", `${row.title} added to the roadmap`); },
       `${next.title.trim()} was not added`, () => setDraft(next));
   };
+  const saveDates = (changed: ProjectDate[]) => {
+    setDating(null);
+    const next = new Map(changed.map(entry => [entry.projectId, entry])), before = new Map(projects.map(project => [project.id, project]));
+    void run(() => setProjects(list => list.map(project => { const entry = next.get(project.id); return entry ? { ...project, start_date: entry.startDate, due_date: entry.dueDate } : project; })),
+      () => setProjects(list => list.map(project => next.has(project.id) ? { ...project, start_date: before.get(project.id)!.start_date, due_date: before.get(project.id)!.due_date } : project)),
+      () => api("/api/staff/monthly-review/project-dates", json("PUT", { dates: changed })), "The dates were not saved", () => setDating({ draft: changed }));
+  };
   const remove = (id: number) => {
     setDraft(null);
     const before = items;
@@ -106,6 +117,7 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
   const press = (bar: RoadmapBar) => {
     if (moved.current) { moved.current = false; return; }
     if (editing && bar.item) setDraft(toDraft(bar.item));
+    else if (editing && bar.project) setDating({ focusId: bar.project.id });
     else if (bar.project) onOpenProject(bar.project.id, projectOrder);
   };
   const nudge = (event: React.KeyboardEvent, bar: RoadmapBar) => {
@@ -133,9 +145,10 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
         <button onClick={() => setShift(value => value + 4)} aria-label="Show 4 weeks later">›</button>
         {shift !== 0 && <button className="rv-text-button" onClick={() => setShift(0)}>Today</button>}
       </div>
-      <div className="rv-legend" aria-label="Legend"><span className="is-item">Your plan</span><span className="is-project">Project dates</span><span className="is-milestone">Milestone</span></div>
+      <div className="rv-legend" aria-label="Legend"><span className="is-active">In progress</span><span className="is-hold">On hold</span><span className="is-planned">Planned</span><span className="is-done">Done</span>{items.length > 0 && <span className="is-item">Extra plan</span>}</div>
       <div className="rv-summary-tools">
         <label className="rv-switch"><input type="checkbox" checked={editing} onChange={event => { setEditing(event.target.checked); setDrag(null); }} />Edit</label>
+        {editing && <button className="rv-text-button" onClick={() => setDating({})}>Project dates</button>}
         {editing && <button className="rv-add" onClick={() => setDraft(emptyDraft(fromDay(Math.max(today, range.start))))}>Add item</button>}
       </div>
     </div>
@@ -156,12 +169,12 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
             const { start, end } = live(bar);
             const left = Math.max(0, at(start)), right = Math.min(100, at((end ?? start) + 1));
             const dates = end === null ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`;
-            const label = `${bar.title}, ${dates}${bar.kind === "project" ? ", from project dates" : ""}`;
-            const clickable = editing ? Boolean(bar.item) : Boolean(bar.project);
+            const label = `${bar.title}, ${dates}`;
+            const clickable = Boolean(bar.project || (editing && bar.item));
             return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`}>
               <div className="rv-gantt-label">
                 {editing && bar.item ? <button className="rv-gantt-title" onClick={() => setDraft(toDraft(bar.item!))}>{bar.title}</button> : bar.project ? <button className="rv-gantt-title" onClick={() => onOpenProject(bar.project!.id, projectOrder)}>{bar.title}</button> : <span className="rv-gantt-title">{bar.title}</span>}
-                <small>{bar.note || (bar.kind === "project" ? "From project dates" : bar.project ? bar.project.name : dates)}</small>
+                <small>{bar.note || (bar.kind === "item" && bar.project ? bar.project.name : dates)}</small>
               </div>
               <div className="rv-track">
                 {end === null
@@ -180,10 +193,11 @@ export function Roadmap({ month, items: saved, projects, groups, onOpenProject }
     </div>
     <p className="rv-footnote">
       {editing ? "Drag a bar to move it, or an end to resize it. " : ""}
-      {undated ? `${undated} ${undated === 1 ? "project has" : "projects have"} no dates, so ${undated === 1 ? "it isn't" : "they aren't"} shown. ` : ""}
+      {undated > 0 && <>{undated} {undated === 1 ? "project needs" : "projects need"} a start or end date to show here. <button className="rv-text-button" onClick={() => setDating({})}>Add dates</button> </>}
       {hidden ? `${hidden} ${hidden === 1 ? "item is" : "items are"} outside these weeks.` : ""}
     </p>
     {draft && <RoadmapEditor draft={draft} groups={groups} projects={projects} onSave={save} onDelete={remove} onClose={() => setDraft(null)} />}
+    {dating && <ProjectDates projects={projects} groups={groups} {...dating} onSave={saveDates} onClose={() => setDating(null)} />}
   </section>;
 }
 

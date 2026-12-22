@@ -34,6 +34,15 @@ export function clusters(projects: BranchProject[], portfolios: { id: number; na
   return [cluster(null, projects.filter(project => !grouped.has(project))), ...groups.sort((a, b) => b.members.length - a.members.length).map(group => cluster(group.name, group.members))].filter(entry => entry.projects.length);
 }
 
+/** Items under the department each belongs to, in the chart's order; those without one come last. The order within a department is kept. */
+export function byDepartment(items: Item[], data: TreeData) {
+  const owner = new Map(data.projectDepartments.map(link => [link.project_id, link.department_id]));
+  const { branches } = buildBranches({ ...data, projectDepartments: [] }, []);
+  const known = byDivision(branches).flatMap(division => division.branches).map(({ department }): { department: Department | null; items: Item[] } => ({ department, items: items.filter(item => owner.get(item.id) === department.id) }));
+  const placed = new Set(known.flatMap(entry => entry.items));
+  return [...known, { department: null, items: items.filter(item => !placed.has(item)) }].filter(entry => entry.items.length);
+}
+
 const percent = (active: number, target: number) => target > 0 ? Math.round(active / target * 100) : null;
 export const adoptionPercent = (entry: Adoption) => percent(entry.active_users, entry.target_users)!;
 

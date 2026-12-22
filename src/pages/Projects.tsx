@@ -114,12 +114,12 @@ export function ProjectsPage() {
     const group = portfolios.find(item => String(item.id) === draft.groupId);
     const owners = ownerPeople(draft.owners, users);
     const temp = { id: tempId, pending: true, project_no: "New", name: draft.name, description: draft.description, department_name: draft.departmentName, owner_id: draft.owners.find(owner => typeof owner === "number") ?? null, owner_name: owners.map(item => item.name).join(", ") || null,
-      status: "planned", priority: draft.priority, due_date: draft.dueDate || null, progress: 0, team: owners.map(item => ({ id: item.id, name: item.name, owner: true })), links: [], open_count: 0,
+      status: "planned", priority: draft.priority, start_date: draft.startDate || null, due_date: draft.dueDate || null, progress: 0, team: owners.map(item => ({ id: item.id, name: item.name, owner: true })), links: [], open_count: 0,
       group_id: group?.id ?? null, group_name: group?.name ?? null, group_summary: group?.summary ?? null, group_links: group?.links ?? [], group_total: (group?.project_ids?.length ?? 0) + 1, updated_at: new Date().toISOString() };
     setShowCreate(false);
     setCreating(current => [temp, ...current]);
     api<{ id: number }>("/api/staff/projects", json("POST", { name: draft.name, description: draft.description, departmentName: draft.departmentName, departmentId: draft.departmentId, usedBy: draft.usedBy, priority: draft.priority,
-      owners: draft.owners, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
+      owners: draft.owners, startDate: draft.startDate || null, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
       .then(() => load())
       .then(() => notify("success", `${draft.name} added${group ? ` to ${group.name}` : ""}`))
       .catch(err => notify("error", `${draft.name} was not created. ${(err as Error).message}`, { label: "Try again", run: () => setShowCreate(draft) }))
@@ -202,8 +202,8 @@ function ProjectCardSystem({ project, onOpenProject }: { project: any; onOpenPro
   return <Link to={`/projects/${project.id}#system-links`} className="project-card-system-empty" onClick={onOpenProject}>No system link yet · <span>Add one</span></Link>;
 }
 
-type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; owners: Owner[]; priority: string; dueDate: string; groupId: string };
-const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], owners: [], priority: "medium", dueDate: "", groupId: "" };
+type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; owners: Owner[]; priority: string; startDate: string; dueDate: string; groupId: string };
+const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], owners: [], priority: "medium", startDate: "", dueDate: "", groupId: "" };
 
 /** A portfolio's own page header: its numbers, its one QR label, and the way to add a project straight into it. */
 function PortfolioHeader({ portfolio, progress, canCreate, onBack, onQr, onAdd }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; onBack: () => void; onQr: () => void; onAdd: () => void }) {
@@ -238,7 +238,8 @@ function ProjectCreateModal({ users, portfolios, draft, onClose, onCreate }: { u
         <DepartmentPicker label={t("department")} value={form} onChange={choice => setForm({ ...form, ...choice })} />
         <OwnerPicker users={users} value={form.owners} onChange={owners => setForm({ ...form, owners })} />
         <label>{t("priority")}<select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label>
-        <label>{t("dueDate")}<input type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
+        <label>Start date<input type="date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} /></label>
+        <label>{t("dueDate")}<input type="date" min={form.startDate || undefined} value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
         {portfolios.length > 0 && <label>Portfolio<select value={form.groupId} onChange={e => setForm({ ...form, groupId: e.target.value })}><option value="">None</option>{portfolios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
       </div>
       <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose}>{t("cancel")}</button><button className="button button-primary">{t("create")}</button></div>
