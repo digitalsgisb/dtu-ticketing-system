@@ -1035,6 +1035,22 @@ describe("DTU Control Centre API", () => {
     } finally { db.prepare('DELETE FROM projects WHERE id IN (?, ?, ?)').run(id, planned, quiet); }
   });
 
+  it("saves many project dates at once, all or none", async () => {
+    const save = (dates: object[]) => request(app).put("/api/staff/monthly-review/project-dates").set("Cookie", cookie).set("x-csrf-token", csrf).send({ dates });
+    const add = db.prepare("INSERT INTO projects(project_no, name, department_name, qr_token) VALUES (?, ?, 'DTU', ?)");
+    const [one, two] = ["T-DATE-1", "T-DATE-2"].map(no => Number(add.run(no, no, no).lastInsertRowid));
+    const stored = () => db.prepare("SELECT start_date, due_date FROM projects WHERE id IN (?, ?) ORDER BY id").all(one, two);
+    expect((await save([{ projectId: one, startDate: "2026-11-02", dueDate: "2026-11-30" }, { projectId: two, startDate: "2026-10-05", dueDate: null }])).status).toBe(200);
+    const saved = [{ start_date: "2026-11-02", due_date: "2026-11-30" }, { start_date: "2026-10-05", due_date: null }];
+    expect(stored()).toEqual(saved);
+    const good = { projectId: one, startDate: "2026-09-01", dueDate: "2026-09-30" };
+    expect((await save([good, { projectId: two, startDate: "2026-11-30", dueDate: "2026-11-02" }])).status).toBe(400);
+    expect((await save([good, { projectId: 999999, startDate: null, dueDate: null }])).status).toBe(404);
+    expect((await save([good, { projectId: two, startDate: "2026-02-30", dueDate: null }])).status).toBe(400);
+    expect(stored()).toEqual(saved);
+    db.prepare("DELETE FROM projects WHERE id IN (?, ?)").run(one, two);
+  });
+
   it("places projects on departments and keeps champions and monthly adoption for the Digital Tree", async () => {
     const send = (method: "post" | "patch" | "put" | "delete", url: string, body: object = {}) => request(app)[method](`/api/staff${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
     const report = async (month: string) => (await request(app).get(`/api/staff/monthly-review?month=${month}`).set("Cookie", cookie)).body;

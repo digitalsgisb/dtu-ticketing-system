@@ -181,12 +181,12 @@ export function ProjectDetailPage() {
     const filledLinks = draft.links.filter(link => link.title.trim() && link.url.trim());
     setData((current: any) => ({
       ...current,
-      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, department_id: form.departmentId, used_by: form.usedBy, owner_id: owners.find(item => item.id)?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners, status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
+      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, department_id: form.departmentId, used_by: form.usedBy, owner_id: owners.find(item => item.id)?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners, status: form.status, priority: form.priority, start_date: form.startDate || null, due_date: form.dueDate || null, progress: Number(form.progress) },
       links: filledLinks.map((link, index) => ({ id: `local-${index}`, ...link }))
     }));
     setEditing(false);
     pending.current++;
-    api(`/api/staff/projects/${project.id}`, json("PATCH", { ...form, dueDate: form.dueDate || null, progress: Number(form.progress), links: draft.links }))
+    api(`/api/staff/projects/${project.id}`, json("PATCH", { ...form, startDate: form.startDate || null, dueDate: form.dueDate || null, progress: Number(form.progress), links: draft.links }))
       .then(() => { notify("success", `${form.name} saved`); pending.current--; return fetchProject(); })
       .catch(err => {
         pending.current--;
@@ -222,6 +222,7 @@ export function ProjectDetailPage() {
       <div className="detail-facts">
         <div><small>{t("department")}</small><strong>{project.department_name}</strong></div>
         <div><small>{(project.owners?.length ?? 0) > 1 ? "Owners" : t("owner")}</small><strong>{project.owner_name || "Unassigned"}</strong></div>
+        {project.start_date && <div><small>Start date</small><strong>{formatDate(project.start_date)}</strong></div>}
         <div><small>{t("dueDate")}</small><strong>{formatDate(project.due_date)}</strong></div>
         <div><small>Project tasks</small><TaskProgress project={project} compact /></div>
       </div>
@@ -418,7 +419,7 @@ ${text}` : text).slice(0, 1000) }));
 
 function EditProject({ project, users, links: projectLinks, draft, onClose, onSave }: { project: any; users: any[]; links: any[]; draft?: EditDraft; onClose: () => void; onSave: (draft: EditDraft) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentId: project.department_id ?? null, departmentName: project.department_name, usedBy: project.used_by ?? [], owners: project.owners?.length ? project.owners.map((owner: any) => owner.id ?? owner.name) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
+  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentId: project.department_id ?? null, departmentName: project.department_name, usedBy: project.used_by ?? [], owners: project.owners?.length ? project.owners.map((owner: any) => owner.id ?? owner.name) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, startDate: project.start_date || "", dueDate: project.due_date || "", progress: project.progress });
   const [links, setLinks] = useState<ProjectLinkForm[]>(() => draft?.links ?? projectLinkSlots(projectLinks));
   const [error, setError] = useState("");
   const updateLink = (index: number, patch: Partial<ProjectLinkForm>) => {
@@ -440,7 +441,8 @@ function EditProject({ project, users, links: projectLinks, draft, onClose, onSa
         setForm({ ...form, status, progress: completeLikeProjectStatuses.has(status) ? 100 : form.progress });
       }}>{projectStatusOptions.map(([value, label]) => <option value={value} key={value}>{label}</option>)}<option value="cancelled">Cancelled</option></select></label>
       <label>{t("priority")}<select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label>
-      <label>{t("dueDate")}<input type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
+      <label>Start date<input type="date" value={form.startDate} onChange={e => setForm({ ...form, startDate: e.target.value })} /></label>
+      <label>{t("dueDate")}<input type="date" min={form.startDate || undefined} value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
       <label>{t("progress")} ({form.progress}%)<input type="range" min="0" max="100" step="5" value={form.progress} onChange={e => setForm({ ...form, progress: Number(e.target.value) })} /></label>
     </div>
     <div className="project-link-editor">
