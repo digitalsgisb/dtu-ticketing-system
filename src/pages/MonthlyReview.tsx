@@ -8,10 +8,9 @@ import { useLiveRefresh } from "../live";
 import { MonthlyRequestDetails } from "./MonthlyRequestDetails";
 import type { ProjectGroup } from "./MonthlyReviewPortfolio";
 import "./monthly-review.css";
-import { flagProjects, healthOf, reviewDay, suggestConcerns, suggestWins, type AttentionData } from "./review/attention";
+import { flagProjects, healthOf, reviewDay, type AttentionData } from "./review/attention";
 import { DigitalTree } from "./review/DigitalTree";
 import { treeData, treeItems, type TreeData } from "./review/departments";
-import { HighlightLists } from "./review/HighlightLists";
 import { NeedsAttention } from "./review/NeedsAttention";
 import { useSavedCopy } from "./review/useSavedCopy";
 import { change as gainOf, type RoadmapItem } from "./review/model";
@@ -22,7 +21,7 @@ import "./review/review.css";
 
 export type Item = { id: number; created_project_id?: number | null; project_status?: string | null; project_progress?: number | null; photos?: { id: number; created_at: string; body?: string }[]; group_id?: number | null; links?: { id: number; title: string; url: string }[]; project_no?: string; request_no?: string; name?: string; title?: string; description?: string;
   department_name: string; reporting_category: string; owner_name?: string; requester_name?: string; status: string | null;
-  progress: number | null; baseline_progress?: number | null; baseline_status?: string | null; current_update?: string; next_action?: string;
+  progress: number | null; baseline_progress?: number | null; current_update?: string; next_action?: string;
   desired_outcome?: string; due_date?: string; target_date?: string; start_date?: string; image_id?: number;
   month_updates?: number; is_new?: number; snapshot_at?: string; progress_updated_at?: string | null; created_at: string };
 export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData> & Partial<AttentionData>;
@@ -109,10 +108,9 @@ export function MonthlyReviewPage() {
   const branchData = useMemo(() => treeData(loadedData), [loadedData]);
   const day = reviewDay(month);
   const health = useMemo(() => new Map(branchItems.map(item => [item.id, healthOf(item, day)])), [branchItems, day]);
-  const savedAttention = useMemo<AttentionData>(() => ({ attention: loadedData?.attention ?? [], attentionNotes: loadedData?.attentionNotes ?? [], highlights: loadedData?.highlights ?? { wins: null, concerns: null } }), [loadedData]);
+  const savedAttention = useMemo<AttentionData>(() => ({ attention: loadedData?.attention ?? [], attentionNotes: loadedData?.attentionNotes ?? [] }), [loadedData]);
   const [attention, saveAttention] = useSavedCopy(savedAttention, load);
   const flags = useMemo(() => flagProjects(branchItems, branchData.adoption, attention.attentionNotes, day), [branchItems, branchData, attention, day]);
-  const suggestions = useMemo(() => ({ wins: suggestWins(branchItems), concerns: suggestConcerns(attention.attention, flags) }), [branchItems, attention, flags]);
   const open = (id: number, order: number[]) => setPanel({ id, order });
 
   return <div className={`rv${presenting ? " is-presenting" : ""}`}>
@@ -139,7 +137,6 @@ export function MonthlyReviewPage() {
         <div className="rv-banner-bar"><i style={{ width: `${average ?? 0}%` }} /></div>
         {gain !== null && <span>{gain ? `${gain > 0 ? "+" : ""}${gain} since last month` : "No change since last month"}</span>}
       </div>
-      {tab === "progress" && <HighlightLists key={month} month={month} saved={attention.highlights} suggestions={suggestions} save={saveAttention} onOpen={id => open(id, [id])} />}
     </section>}
     <nav ref={tabBar} className="rv-tabs" aria-label="Review sections">{tabs.map(([value, title]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "is-active" : ""} onClick={() => change("view", value)}>
       {title}{value === "now" && ready ? <span>{working}</span> : value === "attention" && ready ? <span>{attention.attention.length + flags.length}</span> : value === "requests" && ready ? <span>{requests.length}</span> : null}

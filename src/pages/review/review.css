@@ -199,24 +199,9 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-need { padding: 4px 0; border: 0; background: none; font: inherit; font-size: 16px; line-height: 1.45; color: var(--ink); text-align: left; cursor: pointer; }
 .rv-need:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rv-need.is-empty { color: var(--dtu); font-size: 15px; font-weight: 600; }
-.rv.is-presenting :is(.rv-need.is-empty, .rv-add-attention, .rv-highlights-edit) { display: none; }
+.rv.is-presenting :is(.rv-need.is-empty, .rv-add-attention) { display: none; }
 .rv-by { white-space: nowrap; } .rv-by .is-late { color: #b54646; font-weight: 700; }
 .rv-row.is-pending { opacity: .6; }
-
-/* Wins and concerns, inside the banner */
-.rv-highlights { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 40px; padding-top: 22px; border-top: 1px solid rgba(143, 229, 219, .18); }
-.rv-highlights h3 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: #8ff0e4; }
-.rv-highlights .is-concerns h3 { color: #ffd08a; }
-.rv-highlights ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.rv-highlights li { display: flex; font-size: 18px; line-height: 1.4; font-weight: 600; }
-.rv-highlights li::before { content: ""; flex: none; width: 9px; height: 9px; margin: 8px 12px 0 0; border-radius: 50%; background: #39c2b8; }
-.rv-highlights .is-concerns li::before { background: #f0ad3d; }
-.rv-highlights li button { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.rv-highlights li button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.rv-highlights-edit { position: absolute; right: 0; top: 18px; padding: 5px 14px; border: 1px solid rgba(143, 229, 219, .3); border-radius: 99px; background: rgba(3, 28, 40, .28); font: inherit; font-size: 14px; font-weight: 650; color: #fff; cursor: pointer; }
-.rv-highlight-fields { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
-.rv-highlight-fields legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
-.rv-reset { justify-self: start; padding: 2px 0; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 650; color: #126b72; cursor: pointer; }
 
 /* Requests reuse their table; give it the same frame. */
 .rv-requests .request-overview { border-radius: 16px; }
@@ -284,8 +269,6 @@ button.rv-gantt-title:hover { text-decoration: underline; }
   .rv-summary-tools { margin-left: 0; width: 100%; justify-content: space-between; }
   .rv-gantt { --rv-label: 170px; }
   .rv-banner { grid-template-columns: 1fr; padding: 22px; gap: 18px; }
-  .rv-highlights { grid-template-columns: 1fr; }
-  .rv-highlights li { font-size: 16px; }
   .rv.is-presenting { padding: 16px 14px 40px; }
 }
 @media (prefers-reduced-motion: reduce) {

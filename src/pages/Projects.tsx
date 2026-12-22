@@ -13,7 +13,7 @@ import { GroupedProjectCollection, GroupSystemLinks, ProjectGroupControls } from
 import { applyGroupOverrides, notify, openGroupEditor, useGroupEditing } from "../groupEditing";
 import { definitionsFromProjects, flattenProjectGroups, groupProjectItems, type GroupLink } from "../projectGroups";
 import { QrModal } from "./ProjectDetail";
-import { OwnerPicker } from "../components/OwnerPicker";
+import { OwnerPicker, ownerPeople, type Owner } from "../components/OwnerPicker";
 import { DepartmentPicker } from "../components/DepartmentPicker";
 
 const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
@@ -112,14 +112,14 @@ export function ProjectsPage() {
   const createProject = (draft: ProjectDraft) => {
     const tempId = -Date.now();
     const group = portfolios.find(item => String(item.id) === draft.groupId);
-    const owners = draft.ownerIds.flatMap(id => users.filter(item => item.id === id));
-    const temp = { id: tempId, pending: true, project_no: "New", name: draft.name, description: draft.description, department_name: draft.departmentName, owner_id: owners[0]?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null,
+    const owners = ownerPeople(draft.owners, users);
+    const temp = { id: tempId, pending: true, project_no: "New", name: draft.name, description: draft.description, department_name: draft.departmentName, owner_id: draft.owners.find(owner => typeof owner === "number") ?? null, owner_name: owners.map(item => item.name).join(", ") || null,
       status: "planned", priority: draft.priority, due_date: draft.dueDate || null, progress: 0, team: owners.map(item => ({ id: item.id, name: item.name, owner: true })), links: [], open_count: 0,
       group_id: group?.id ?? null, group_name: group?.name ?? null, group_summary: group?.summary ?? null, group_links: group?.links ?? [], group_total: (group?.project_ids?.length ?? 0) + 1, updated_at: new Date().toISOString() };
     setShowCreate(false);
     setCreating(current => [temp, ...current]);
     api<{ id: number }>("/api/staff/projects", json("POST", { name: draft.name, description: draft.description, departmentName: draft.departmentName, departmentId: draft.departmentId, usedBy: draft.usedBy, priority: draft.priority,
-      ownerIds: draft.ownerIds, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
+      owners: draft.owners, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
       .then(() => load())
       .then(() => notify("success", `${draft.name} added${group ? ` to ${group.name}` : ""}`))
       .catch(err => notify("error", `${draft.name} was not created. ${(err as Error).message}`, { label: "Try again", run: () => setShowCreate(draft) }))
@@ -202,8 +202,8 @@ function ProjectCardSystem({ project, onOpenProject }: { project: any; onOpenPro
   return <Link to={`/projects/${project.id}#system-links`} className="project-card-system-empty" onClick={onOpenProject}>No system link yet · <span>Add one</span></Link>;
 }
 
-type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; ownerIds: number[]; priority: string; dueDate: string; groupId: string };
-const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], ownerIds: [], priority: "medium", dueDate: "", groupId: "" };
+type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; owners: Owner[]; priority: string; dueDate: string; groupId: string };
+const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], owners: [], priority: "medium", dueDate: "", groupId: "" };
 
 /** A portfolio's own page header: its numbers, its one QR label, and the way to add a project straight into it. */
 function PortfolioHeader({ portfolio, progress, canCreate, onBack, onQr, onAdd }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; onBack: () => void; onQr: () => void; onAdd: () => void }) {
@@ -236,7 +236,7 @@ function ProjectCreateModal({ users, portfolios, draft, onClose, onCreate }: { u
       <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
       <div className="form-grid">
         <DepartmentPicker label={t("department")} value={form} onChange={choice => setForm({ ...form, ...choice })} />
-        <OwnerPicker users={users} value={form.ownerIds} onChange={ownerIds => setForm({ ...form, ownerIds })} />
+        <OwnerPicker users={users} value={form.owners} onChange={owners => setForm({ ...form, owners })} />
         <label>{t("priority")}<select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label>
         <label>{t("dueDate")}<input type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>
         {portfolios.length > 0 && <label>Portfolio<select value={form.groupId} onChange={e => setForm({ ...form, groupId: e.target.value })}><option value="">None</option>{portfolios.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}
@@ -246,7 +246,7 @@ function ProjectCreateModal({ users, portfolios, draft, onClose, onCreate }: { u
   </Modal>;
 }
 
-type TeamMember = { id: number; name: string; owner: boolean };
+type TeamMember = { id: Owner; name: string; owner: boolean };
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).map(part => part[0]).slice(0, 2).join("").toUpperCase();
 
@@ -257,7 +257,7 @@ function ProjectTeam({ team, userId }: { team: TeamMember[]; userId?: number }) 
   const owner = team.find(member => member.owner);
   const onIt = team.some(member => member.id === userId);
   const others = team.length - (owner ? 1 : 0);
-  const label = owner ? `${owner.id === userId ? "You" : owner.name.split(" ")[0]}${others ? ` + ${others} ${others === 1 ? "other" : "others"}` : ""}` : `${team.length} ${team.length === 1 ? "person" : "people"}`;
+  const label = owner ? `${owner.id === userId ? "You" : typeof owner.id === "string" ? owner.name : owner.name.split(" ")[0]}${others ? ` + ${others} ${others === 1 ? "other" : "others"}` : ""}` : `${team.length} ${team.length === 1 ? "person" : "people"}`;
   return <div className="pj-team" title={team.map(member => `${member.name}${member.owner ? " (owner)" : ""}`).join(", ")}>
     <ul aria-hidden="true">{shown.map(member => <li key={member.id} className={`${member.owner ? "is-owner" : ""}${member.id === userId ? " is-you" : ""}`}>{initials(member.name)}</li>)}{team.length > shown.length && <li className="is-more">+{team.length - shown.length}</li>}</ul>
     <span><span className="sr-only">Team: </span>{label}</span>{onIt && owner?.id !== userId && <b>You're on this</b>}

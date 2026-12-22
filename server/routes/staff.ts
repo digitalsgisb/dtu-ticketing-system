@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { areDepartments, departmentIdFor, departmentName, setUsedBy, usedBy } from "../departments.js";
-import { ownerNamesSql, projectOwners, setProjectOwners, validOwnerIds } from "../projectOwners.js";
+import { ownerNamesSql, projectOwners, setProjectOwners, validOwners, leadStaff, ownersSchema } from "../projectOwners.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Router, type Request, type Response } from "express";
@@ -646,8 +646,10 @@ staffRouter.get("/projects", (_req, res) => {
       JOIN work_items w ON w.id = a.work_item_id JOIN users u ON u.id = a.user_id
       WHERE w.project_id IS NOT NULL
   `).all() as Array<{ project_id: number; id: number; name: string; is_owner: number }>;
-  const teamByProject = new Map<number, Map<number, { id: number; name: string; owner: boolean }>>();
-  for (const row of teamRows) {
+  // An owner without an account goes by their name.
+  const namedOwners = db.prepare("SELECT project_id, name AS id, name, 1 AS is_owner FROM project_owner_names").all() as Array<{ project_id: number; id: string; name: string; is_owner: number }>;
+  const teamByProject = new Map<number, Map<number | string, { id: number | string; name: string; owner: boolean }>>();
+  for (const row of [...teamRows, ...namedOwners]) {
     const team = teamByProject.get(row.project_id) ?? new Map();
     const existing = team.get(row.id);
     team.set(row.id, { id: row.id, name: row.name, owner: Boolean(existing?.owner || row.is_owner) });
@@ -733,6 +735,7 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
     usedBy: z.array(z.number().int().positive()).max(50).optional(),
     ownerId: z.number().int().positive().nullable().optional(),
     ownerIds: z.array(z.number().int().positive()).max(20).optional(),
+    owners: ownersSchema.optional(),
     status: z.enum(projectStatuses).default("planned"),
     priority: z.enum(priorities).default("medium"),
     startDate: z.string().nullable().optional(),
@@ -743,8 +746,8 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Invalid project data", details: parsed.error.flatten() });
   const parsedLinks = parseProjectLinks(parsed.data.links);
   if (!parsedLinks.ok) return res.status(400).json({ error: parsedLinks.error });
-  const ownerIds = validOwnerIds(parsed.data.ownerIds ?? (parsed.data.ownerId ? [parsed.data.ownerId] : []));
-  if (!ownerIds) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
+  const owners = validOwners(parsed.data.owners ?? parsed.data.ownerIds ?? (parsed.data.ownerId ? [parsed.data.ownerId] : []));
+  if (!owners) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
   const department = chosenDepartment(parsed.data);
   if (!department) return res.status(400).json({ error: "Choose a department from the list" });
   const groupId = parsed.data.groupId ?? null;
@@ -755,15 +758,15 @@ staffRouter.post("/projects", requireRole("admin", "lead"), (req, res) => {
       INSERT INTO projects(project_no, name, description, department_name, department_id, owner_id, status, priority, start_date, due_date, qr_token)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(projectNo, cleanText(parsed.data.name, 200), cleanText(parsed.data.description), department.name, department.id,
-      ownerIds[0] ?? null, parsed.data.status, parsed.data.priority, parsed.data.startDate || null, parsed.data.dueDate || null, crypto.randomBytes(18).toString("base64url"));
+      leadStaff(owners), parsed.data.status, parsed.data.priority, parsed.data.startDate || null, parsed.data.dueDate || null, crypto.randomBytes(18).toString("base64url"));
     const projectId = Number(result.lastInsertRowid);
-    setProjectOwners(projectId, ownerIds);
+    setProjectOwners(projectId, owners);
     if (parsed.data.usedBy) setUsedBy(projectId, parsed.data.usedBy);
     if (groupId) db.prepare("UPDATE projects SET group_id = ? WHERE id = ?").run(groupId, projectId);
     replaceProjectLinks(projectId, parsedLinks.links);
     return projectId;
   })();
-  audit(authReq.user, "project_created", "project", id, { projectNo, ownerIds, ...(groupId ? { groupId } : {}) }, req.ip);
+  audit(authReq.user, "project_created", "project", id, { projectNo, owners, ...(groupId ? { groupId } : {}) }, req.ip);
   res.status(201).json({ id, projectNo });
 });
 
@@ -1073,6 +1076,7 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
     usedBy: z.array(z.number().int().positive()).max(50).optional(),
     ownerId: z.number().int().positive().nullable().optional(),
     ownerIds: z.array(z.number().int().positive()).max(20).optional(),
+    owners: ownersSchema.optional(),
     status: z.enum(projectStatuses).optional(),
     priority: z.enum(priorities).optional(),
     startDate: z.string().nullable().optional(),
@@ -1084,8 +1088,9 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
   const parsedLinks = parsed.data.links === undefined ? undefined : parseProjectLinks(parsed.data.links);
   if (parsedLinks && !parsedLinks.ok) return res.status(400).json({ error: parsedLinks.error });
   const d = parsed.data;
-  const ownerIds = d.ownerIds !== undefined ? validOwnerIds(d.ownerIds) : d.ownerId !== undefined ? validOwnerIds(d.ownerId ? [d.ownerId] : []) : undefined;
-  if (ownerIds === null) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
+  const chosenOwners = d.owners ?? d.ownerIds ?? (d.ownerId === undefined ? undefined : d.ownerId ? [d.ownerId] : []);
+  const owners = chosenOwners && validOwners(chosenOwners);
+  if (owners === null) return res.status(400).json({ error: "One of the chosen owners is not a staff account" });
   const department = d.departmentId || d.departmentName !== undefined ? chosenDepartment(d) : { id: existing.department_id as number | null, name: String(existing.department_name) };
   if (!department || !areDepartments(d.usedBy ?? [])) return res.status(400).json({ error: "Choose a department from the list" });
   const status = String(d.status ?? existing.status);
@@ -1099,7 +1104,7 @@ staffRouter.patch("/projects/:id", requireRole("admin", "lead"), (req, res) => {
       d.startDate === undefined ? existing.start_date : d.startDate, d.dueDate === undefined ? existing.due_date : d.dueDate,
       progress, req.params.id);
     if (parsedLinks) replaceProjectLinks(Number(req.params.id), parsedLinks.links);
-    if (ownerIds) setProjectOwners(Number(req.params.id), ownerIds);
+    if (owners) setProjectOwners(Number(req.params.id), owners);
     if (d.usedBy || department.id !== existing.department_id) setUsedBy(Number(req.params.id), d.usedBy ?? usedBy(String(req.params.id)));
   })();
   audit(authReq.user, "project_updated", "project", Number(req.params.id), d, req.ip);

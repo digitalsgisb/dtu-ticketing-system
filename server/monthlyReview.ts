@@ -29,7 +29,7 @@ monthlyReviewRouter.get("/", (req, res) => {
     SELECT p.id, p.project_no, p.name, p.description, p.department_name, p.reporting_category, p.group_id,
       p.start_date, p.due_date, ${ownerNamesSql("owner")} AS owner_name, p.created_at,
       u.status, u.progress, u.body AS current_update, u.next_action, u.created_at AS snapshot_at,
-      b.progress AS baseline_progress, b.status AS baseline_status,
+      b.progress AS baseline_progress,
       (SELECT COUNT(*) FROM project_updates m WHERE m.project_id = p.id
         AND m.created_at >= datetime(@start, '-8 hours') AND m.created_at < datetime(@end, '-8 hours')) AS month_updates,
       (SELECT i.id FROM project_update_images i JOIN project_updates h ON h.id = i.project_update_id
