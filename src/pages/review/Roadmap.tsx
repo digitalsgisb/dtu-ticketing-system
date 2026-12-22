@@ -5,7 +5,7 @@ import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
 import { ProjectDates, type ProjectDate } from "./ProjectDates";
-import { fromDay, isoWeek, roadmapBands, shortDate, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
+import { dateRange, fromDay, isoWeek, roadmapBands, shortDate, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
 
 type Draft = { id?: number; title: string; note: string; start_date: string; end_date: string; state: RoadmapItem["state"]; link: string };
 const emptyDraft = (start: string): Draft => ({ title: "", note: "", start_date: start, end_date: "", state: "planned", link: "" });
@@ -42,7 +42,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
     return { start: drag.start, end: Math.max((drag.end ?? drag.start) + delta, drag.start) };
   };
   const inRange = (bar: RoadmapBar) => (bar.end ?? bar.start) >= range.start && bar.start <= range.end;
-  const visible = bands.map(band => ({ ...band, bars: band.bars.filter(bar => inRange(bar) || bar.item?.id === drag?.id) })).filter(band => band.bars.length);
+  const visible = bands.map(band => ({ ...band, bars: band.bars.filter(bar => inRange(bar) || (drag && bar.item?.id === drag.id)) })).filter(band => band.bars.length);
   const hidden = bands.reduce((sum, band) => sum + band.bars.length, 0) - visible.reduce((sum, band) => sum + band.bars.length, 0);
   const projectOrder = visible.flatMap(band => band.bars.flatMap(bar => bar.project ? [bar.project.id] : []));
 
@@ -168,7 +168,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
           {band.bars.map(bar => {
             const { start, end } = live(bar);
             const left = Math.max(0, at(start)), right = Math.min(100, at((end ?? start) + 1));
-            const dates = end === null ? shortDate(start) : `${shortDate(start)} – ${shortDate(end)}`;
+            const dates = dateRange(start, end);
             const label = `${bar.title}, ${dates}`;
             const clickable = Boolean(bar.project || (editing && bar.item));
             return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`}>

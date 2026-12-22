@@ -7,7 +7,7 @@ import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
 import { api } from "../src/api";
 import { GroupEditorHost } from "../src/components/ProjectGroups";
 import { resetGroupEditing } from "../src/groupEditing";
-import { isoWeek, progressRows, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
+import { dateRange, isoWeek, progressRows, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
@@ -125,6 +125,16 @@ it("places roadmap items and dated projects in portfolio bands", async () => {
   expect(host.querySelector(".rv-milestone")?.getAttribute("aria-label")).toContain("Red Tag go-live");
   expect(host.querySelector(".rv-gantt-bar.is-project")).not.toBeNull();
   expect(host.textContent).toContain("3 projects need a start or end date");
+});
+
+it("leaves out projects that ended before the weeks shown, and counts them", async () => {
+  const old = { ...base, id: 40, name: "Long finished", status: "completed", start_date: "2025-07-01", due_date: "2026-06-30" };
+  vi.mocked(api).mockImplementation(async () => ({ ...report(), portfolio: [...live, old] }));
+  await render("roadmap");
+  expect([...host.querySelectorAll(".rv-gantt-title")].map(title => title.textContent)).not.toContain("Long finished");
+  expect(host.textContent).toContain("1 item is outside these weeks");
+  expect(dateRange(toDay("2025-07-01"), toDay("2026-06-30"))).toMatch(/2025 – .*2026$/);
+  expect(dateRange(toDay("2026-11-11"), toDay("2026-11-30"))).not.toContain("2026");
 });
 
 it("shows finished and on-hold projects on the roadmap too, but not cancelled ones", () => {

@@ -68,6 +68,13 @@ export function isoWeek(monday: number) {
 export const todayDay = () => toDay(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()));
 export const shortDate = (day: number) => new Intl.DateTimeFormat("en-MY", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day * DAY));
 
+/** Dates as people read them, with years only when the two are in different years. */
+export function dateRange(start: number, end: number | null) {
+  if (end === null) return shortDate(start);
+  const year = (day: number) => fromDay(day).slice(0, 4), years = year(start) !== year(end);
+  return `${shortDate(start)}${years ? ` ${year(start)}` : ""} – ${shortDate(end)}${years ? ` ${year(end)}` : ""}`;
+}
+
 export type RoadmapBar = { key: string; title: string; note?: string; start: number; end: number | null; tone: Tone; kind: "item" | "project"; item?: RoadmapItem; project?: Item };
 export type RoadmapBand = { key: string; title: string; bars: RoadmapBar[] };
 const itemTone = (state: RoadmapItem["state"]): Tone => state === "done" ? "done" : state === "in_progress" ? "active" : "planned";
