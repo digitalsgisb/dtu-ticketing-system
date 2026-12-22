@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, json } from "../../api";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import { CrownIcon, DepartmentIcon } from "./departmentIcons";
-import { adoptionTotal, buildBranches, shortName, type Adoption, type Branch, type Department, type TreeData } from "./departments";
+import { adoptionTotal, buildBranches, byDivision, shortName, type Adoption, type Branch, type Department, type TreeData } from "./departments";
 import { DepartmentScreen, type DepartmentEdits } from "./DepartmentScreen";
+import { OrgChart } from "./OrgChart";
 import { toneLabel, type Tone } from "./model";
 import type { Tree } from "./treeShared";
 import "./digital-tree.css";
@@ -17,18 +18,22 @@ function Champion({ department }: { department: Department }) {
 }
 const spoken = ({ department, projects }: Branch) => `${department.name}, ${projects.length} ${projects.length === 1 ? "project" : "projects"}, ${department.champion_name ? `champion ${department.champion_name}` : "no champion yet"}`;
 
-/** The logo tree for presenting, or the Christmas tree; both show the same departments. */
-export function DigitalTree({ look = "logo", month, monthLabel, items, data: loaded, onOpenProject, onReload }: { look?: "logo" | "christmas"; month: string; monthLabel: string; items: Item[]; data: TreeData; onOpenProject: (id: number, order: number[]) => void; onReload: () => Promise<unknown> }) {
+/** Every department and its DTU projects: as an organisation chart in the review, or on the Christmas tree. */
+export function DigitalTree({ look = "chart", month, monthLabel, items, data: loaded, onOpenProject, onReload }: { look?: "chart" | "christmas"; month: string; monthLabel: string; items: Item[]; data: TreeData; onOpenProject: (id: number, order: number[]) => void; onReload: () => Promise<unknown> }) {
   const viewKey = `dtu-tree-view-${look}`;
   // Edits show here at once and stay until the server has confirmed them all.
   const [local, setLocal] = useState<TreeData | null>(null);
   const pending = useRef(0);
   const data = local ?? loaded;
-  const { branches, unplaced, projects } = useMemo(() => buildBranches(data, items), [data, items]);
+  const { branches, unplaced, projects } = useMemo(() => {
+    const built = buildBranches(data, items);
+    // ← and → follow the order on screen.
+    return look === "chart" ? { ...built, branches: byDivision(built.branches).flatMap(division => division.branches) } : built;
+  }, [data, items, look]);
   const [open, setOpen] = useState<number | "unplaced" | null>(null);
   const [draft, setDraft] = useState<{ id: number; edits: DepartmentEdits } | null>(null);
   const [supported, setSupported] = useState(true);
-  const [view, setView] = useState<"tree" | "tiles">(() => window.innerWidth < 760 || sessionStorage.getItem(viewKey) === "tiles" ? "tiles" : "tree");
+  const [view, setView] = useState<"chart" | "tree" | "tiles">(() => look === "chart" ? "chart" : window.innerWidth < 760 || sessionStorage.getItem(viewKey) === "tiles" ? "tiles" : "tree");
   const [light, setLight] = useState<{ id: number; x: number; y: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null), canvas = useRef<HTMLDivElement>(null), tree = useRef<Tree | null>(null);
   const badges = useRef(new Map<number, HTMLElement>());
@@ -42,9 +47,9 @@ export function DigitalTree({ look = "logo", month, monthLabel, items, data: loa
     if (view !== "tree" || !canvas.current) return;
     let live = true;
     const host = canvas.current;
-    void (look === "logo" ? import("./logoTree").then(module => module.createLogoTree) : import("./christmasTree").then(module => module.createChristmasTree)).then(createTree => {
+    void import("./christmasTree").then(({ createChristmasTree }) => {
       if (!live) return;
-      tree.current = createTree(host, {
+      tree.current = createChristmasTree(host, {
         reduced: media("(prefers-reduced-motion: reduce)"),
         badge: id => badges.current.get(id) ?? null,
         covered: () => { const width = stage.current?.clientWidth ?? 1; return Math.min(600, width * .46) / width; },
@@ -117,14 +122,13 @@ export function DigitalTree({ look = "logo", month, monthLabel, items, data: loa
   const tones = new Map<Tone, number>(); branches.forEach(branch => branch.projects.forEach(project => { if (project.owned) tones.set(project.tone, (tones.get(project.tone) ?? 0) + 1); }));
   const hovered = light && projects.find(item => item.id === light.id);
   const choose = (next: "tree" | "tiles") => { sessionStorage.setItem(viewKey, next); setView(next); };
-  const asSigns = look === "logo" && view === "tree";
-  const badge = (branch: Branch) => <button key={branch.department.id} type="button" ref={element => { if (element) badges.current.set(branch.department.id, element); else badges.current.delete(branch.department.id); }}
+  const register = (id: number, element: HTMLElement | null) => { if (element) badges.current.set(id, element); else badges.current.delete(id); };
+  const badge = (branch: Branch) => <button key={branch.department.id} type="button" ref={element => register(branch.department.id, element)}
     className={`dt-badge is-tier-${branch.department.tier}${branch.projects.length ? "" : " is-bare"}${selectedId === branch.department.id ? " is-open" : ""}`} aria-label={spoken(branch)} aria-expanded={selectedId === branch.department.id}
     onPointerEnter={() => tree.current?.hold(true)} onPointerLeave={() => tree.current?.hold(false)} onClick={() => setOpen(branch.department.id)}>
-    <span className="dt-badge-glass" style={{ "--progress": `${branch.average ?? 0}%` } as CSSProperties}><Champion department={branch.department} /><DepartmentIcon code={branch.department.code} /></span>
+    <span className="dt-badge-glass"><Champion department={branch.department} /><DepartmentIcon code={branch.department.code} /></span>
     <span className="dt-badge-name">{shortName(branch.department)}</span>
-    {asSigns ? <span className="dt-badge-count">{branch.projects.length ? <>{branch.projects.length} {branch.projects.length === 1 ? "project" : "projects"}{branch.average != null && <b>{branch.average}%</b>}</> : "No projects yet"}</span>
-      : <span className="dt-badge-count">{branch.projects.length || "None yet"}</span>}
+    <span className="dt-badge-count">{branch.projects.length || "None yet"}</span>
   </button>;
 
   // Tiles sit in the page's flow, so the badges must not keep the tree's inline positions.
@@ -137,13 +141,14 @@ export function DigitalTree({ look = "logo", month, monthLabel, items, data: loa
       <h2>{projects.length} projects in {reached} of {branches.length} departments</h2>
       <dl><div><dt>Average progress</dt><dd>{average == null ? "—" : `${average}%`}</dd></div><div><dt>User adoption</dt><dd>{adoption.now == null ? "—" : `${adoption.now}%`}</dd></div><div><dt>Champions</dt><dd>{branches.filter(branch => branch.department.champion_name).length}</dd></div></dl>
     </header>
-    <div key={view} className="dt-badges">{branches.map(badge)}</div>
+    {view === "chart" ? <OrgChart branches={branches} selectedId={selectedId} register={register} onPick={setOpen} onOpenProject={onOpenProject} />
+      : <div key={view} className="dt-badges">{branches.map(badge)}</div>}
     {hovered && view === "tree" && <div className="dt-tip" style={{ left: light!.x, top: light!.y }}><strong>{hovered.name}</strong><span>{hovered.progress == null ? "No progress yet" : `${hovered.progress}%`}</span></div>}
     <footer className="dt-foot">
       <ul className="dt-legend" aria-label="Projects by status">{legend.map(tone => <li key={tone} className={`is-${tone}`}><i />{toneLabel[tone]} <b>{tones.get(tone) ?? 0}</b></li>)}</ul>
       <div className="dt-tools">
         {unplaced.length > 0 && <button type="button" className="dt-tool dt-unplaced" onClick={() => { setDraft(null); setOpen("unplaced"); }}>{unplaced.length} not placed</button>}
-        {supported && <button type="button" className="dt-tool dt-switch" onClick={() => choose(view === "tree" ? "tiles" : "tree")}>{view === "tree" ? "Show as tiles" : "Show the tree"}</button>}
+        {view !== "chart" && supported && <button type="button" className="dt-tool dt-switch" onClick={() => choose(view === "tree" ? "tiles" : "tree")}>{view === "tree" ? "Show as tiles" : "Show the tree"}</button>}
       </div>
     </footer>
     {selected && <DepartmentScreen key={`${selected.department.id}-${draft?.id === selected.department.id ? "again" : ""}`} branch={selected} monthLabel={monthLabel} draft={draft?.id === selected.department.id ? draft.edits : undefined}

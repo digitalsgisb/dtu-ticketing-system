@@ -1,4 +1,4 @@
-/* Digital Tree: the one dark tab. Deep DTU teal, glass badges on the branches, the department screen on the right. */
+/* Digital Tree: the one dark tab. Deep DTU teal, the departments, and the department screen on the right. */
 .dt-stage { --glow: #8ff0e4; --soft: #b5d7dc; --gold: #ffd166; --edge: rgba(143, 240, 228, .24); --pane: rgba(6, 42, 54, .62);
   position: relative; isolation: isolate; overflow: hidden; height: max(540px, calc(100vh - 288px)); border-radius: 22px; color: #fff;
   background: radial-gradient(ellipse 62% 58% at 50% 56%, rgba(72, 206, 196, .4), transparent 72%), linear-gradient(168deg, #0b3a4b, #126b72 62%, #0f5560); box-shadow: 0 24px 65px rgba(8, 60, 74, .2); }
@@ -33,16 +33,6 @@
 .dt-badge-count { font-size: 14px; color: var(--glow); text-shadow: 0 1px 6px rgba(3, 32, 42, .8); white-space: nowrap; }
 .dt-badge.is-bare .dt-badge-glass { background: rgba(140, 165, 172, .2); border-color: rgba(200, 216, 220, .3); color: #c0d0d4; }
 .dt-badge.is-bare .dt-badge-count, .dt-badge.is-bare .dt-badge-name { color: #c0d0d4; }
-/* Signs: on the logo tree every department is a readable plate with its average progress as the ring. */
-.is-logo.is-tree .dt-badge { grid-template-columns: auto 1fr; justify-items: start; align-items: center; column-gap: 12px; width: 194px; padding: 9px 12px 9px 9px; border: 1px solid rgba(143, 240, 228, .4); border-radius: 14px; background: linear-gradient(150deg, #0d4a58, #08333f); box-shadow: 0 12px 26px rgba(3, 32, 42, .38); text-align: left; transition: border-color .25s var(--ease), background-color .25s var(--ease); }
-.is-logo.is-tree .dt-badge:hover { border-color: #fff; }
-.is-logo.is-tree .dt-badge .dt-badge-glass { grid-row: 1 / 3; width: 52px; height: 52px; border: 0; background: radial-gradient(closest-side, #0b404d 83%, transparent 85%), conic-gradient(var(--glow) var(--progress), rgba(255, 255, 255, .2) 0); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.is-logo.is-tree .dt-badge-crown { top: -17px; }
-.is-logo.is-tree .dt-badge-name { align-self: end; margin: 0; font-size: 18px; text-shadow: none; }
-.is-logo.is-tree .dt-badge-count { align-self: start; display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 2px; font-size: 14px; color: #d3e8ea; text-shadow: none; }
-.is-logo.is-tree .dt-badge-count b { color: var(--glow); }
-.is-logo.is-tree .dt-badge.is-bare { background: #2f5560; border-color: rgba(200, 216, 220, .3); }
-.is-logo.is-tree .dt-badge.is-bare .dt-badge-glass { background: rgba(200, 216, 220, .14); }
 .dt-tip { position: absolute; z-index: 4; display: flex; gap: 10px; max-width: 300px; padding: 8px 12px; border-radius: 10px; background: rgba(4, 34, 45, .92); font-size: 14px; pointer-events: none; transform: translate(-50%, calc(-100% - 14px)); }
 .dt-tip span { color: var(--glow); font-weight: 700; white-space: nowrap; }
 
@@ -125,12 +115,73 @@
   .dt-place li { grid-template-columns: 1fr; gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { .dt-screen, .dt-project-bar i { animation: none; } .dt-intro { transition: none; } }
-/* The signs fill the middle, so the status counts stack bottom left and the buttons go top right. */
-.is-logo.is-tree .dt-foot { top: 24px; align-items: flex-end; }
-.is-logo.is-tree .dt-tools { align-self: flex-start; }
-.is-logo.is-tree .dt-legend { flex-direction: column; transition: opacity .45s var(--ease); }
-.is-logo.is-tree.has-screen .dt-legend { opacity: 0; }
-@media (max-width: 1280px) { .is-logo.is-tree .dt-legend { display: none; } .is-logo.is-tree .dt-foot { justify-content: flex-end; } }
-/* Legend dots match the project blocks. */
-.rv .dt-stage.is-logo .dt-legend .is-active { --tone: #3f82e8; } .rv .dt-stage.is-logo .dt-legend .is-hold { --tone: #eca22e; } .rv .dt-stage.is-logo .dt-legend .is-planned { --tone: #8fa6b0; } .rv .dt-stage.is-logo .dt-legend .is-done { --tone: #2fb381; }
-.is-logo.is-tree .dt-legend i { width: 12px; height: 12px; border-radius: 3px; box-shadow: none; }
+
+/* The organisation chart: lines come down from the company, and each department's projects hang under it. */
+.dt-stage.is-chart { container-type: inline-size; display: flex; flex-direction: column; height: auto; min-height: max(540px, calc(100vh - 288px)); padding: 26px 30px 20px; }
+.rv.is-presenting .dt-stage.is-chart { height: auto; min-height: calc(100vh - 216px); }
+.rv .dt-stage.is-chart .is-active { --tone: #2f6fd0; } .rv .dt-stage.is-chart .is-hold { --tone: #b8730d; } .rv .dt-stage.is-chart .is-planned { --tone: #5d7883; } .rv .dt-stage.is-chart .is-done { --tone: #1f8f60; } .rv .dt-stage.is-chart .is-muted { --tone: #4c6670; }
+.rv .dt-stage.is-chart .dt-screen .is-active { --tone: #6aa8ff; } .rv .dt-stage.is-chart .dt-screen .is-hold { --tone: #f3b550; } .rv .dt-stage.is-chart .dt-screen .is-planned { --tone: #c3d2d8; } .rv .dt-stage.is-chart .dt-screen .is-done { --tone: #4fd6a0; }
+.is-chart .dt-intro { position: static; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 40px; flex-wrap: wrap; max-width: none; }
+.is-chart .dt-intro > p { flex-basis: 100%; margin-bottom: -10px; }
+.is-chart .dt-intro h2 { margin: 0; }
+.is-chart .dt-intro dl { display: flex; gap: 40px; transition: opacity .45s var(--ease); }
+.is-chart.has-screen .dt-intro dl { opacity: 0; }
+.is-chart .dt-foot { position: static; margin-top: 14px; min-height: 38px; }
+.is-chart .dt-legend i { width: 13px; height: 13px; border-radius: 3px; box-shadow: none; }
+.oc { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; margin-top: 22px; transition: transform .7s var(--ease); }
+.oc-lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.oc-lines path { fill: none; stroke: #5fa3a8; stroke-width: 2; stroke-dasharray: 1; animation: oc-draw .9s var(--ease) both; }
+.oc-lines .is-on { stroke: var(--glow); stroke-width: 3.5; animation-duration: .6s; }
+@keyframes oc-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.oc-root { z-index: 1; display: flex; align-items: center; gap: 12px; padding: 9px 22px 9px 11px; border-radius: 14px; background: #fff; color: #0a2940; font-size: 19px; box-shadow: 0 12px 28px rgba(3, 32, 42, .3); }
+.oc-root img { width: 38px; height: 38px; object-fit: contain; }
+.oc-divisions { flex: 1; align-self: stretch; display: flex; gap: 26px; margin-top: 44px; }
+.oc-division { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.oc-head { z-index: 1; display: grid; place-items: center; min-height: 40px; padding: 0 20px; border-radius: 10px; background: #bfeee8; color: #08333f; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.oc-head.is-line { width: 0; padding: 0; background: none; }
+.oc-division > ul { align-self: stretch; flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; margin: 40px 0 0; padding: 0; list-style: none; }
+.oc-division > ul > li { min-width: 0; transition: opacity .45s var(--ease); animation: oc-in .45s var(--ease) calc(.35s + var(--at) * .035s) backwards; }
+@keyframes oc-in { from { opacity: 0; transform: translate3d(0, -10px, 0); } }
+.oc-head { transition: opacity .45s var(--ease); }
+.oc-division.is-faded .oc-head, .oc li.is-faded { opacity: .3; }
+.oc-card { position: relative; z-index: 1; display: grid; justify-items: center; gap: 2px; width: 100%; padding: 16px 3px 12px; border: 1px solid rgba(143, 240, 228, .42); border-radius: 14px; background: linear-gradient(170deg, #0f5363, #083642); color: #fff; font: inherit; cursor: pointer; transition: border-color .25s var(--ease), background-color .25s var(--ease); }
+.oc-card:hover, .oc-card.is-open { border-color: #fff; }
+.oc-card.is-bare { background: #2b525d; border-color: rgba(200, 216, 220, .28); color: #c0d0d4; }
+.oc-icon { position: relative; display: grid; place-items: center; width: 46px; height: 46px; color: var(--glow); }
+.is-bare .oc-icon { color: inherit; }
+.oc-icon .dt-icon { width: 34px; height: 34px; }
+.oc-icon .dt-crown { position: absolute; top: -11px; }
+.oc-name { max-width: 100%; margin-top: 4px; font-size: clamp(12px, 1.06cqw, 19px); font-weight: 700; line-height: 1.2; white-space: nowrap; }
+.oc-count { font-size: clamp(12px, .92cqw, 15px); color: #cfe6e8; white-space: nowrap; }
+.oc-count b { font-size: 1.5em; color: #fff; }
+.is-bare .oc-count { line-height: 1.85; color: inherit; }
+.oc-projects { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .05s) backwards; }
+.oc-projects button { display: block; width: 100%; height: clamp(27px, calc((100vh - 745px) / var(--longest) - 4px), 36px); padding: 0 9px; border: 0; border-radius: 6px; background: var(--tone); color: #fff; font: inherit; font-size: clamp(12px, .85cqw, 14px); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: filter .2s var(--ease); }
+.oc-projects button:hover { filter: brightness(1.16); }
+
+/* Short screens, such as a laptop: tighten everything so the chart still fits. */
+@media (max-height: 860px) and (min-width: 761px) {
+  .dt-stage.is-chart { padding-top: 16px; padding-bottom: 12px; } .oc { margin-top: 4px; } .oc-root { padding-block: 5px; font-size: 17px; } .oc-root img { width: 30px; height: 30px; }
+  .oc-divisions { margin-top: 26px; } .oc-head { min-height: 32px; font-size: 15px; } .oc-division > ul { margin-top: 26px; }
+  .oc-card { padding: 13px 3px 6px; gap: 0; } .oc-icon { width: 32px; height: 28px; } .oc-icon .dt-icon { width: 26px; height: 26px; }
+  .oc-projects { gap: 3px; margin-top: 6px; } .oc-projects button { height: clamp(21px, calc((100vh - 580px) / var(--longest) - 3px), 32px); font-size: 12px; }
+  .is-chart .dt-foot { margin-top: 8px; min-height: 0; }
+}
+
+/* Not enough room for eleven columns: divisions stack, and the blocks lose their names. */
+@container (max-width: 1090px) {
+  .oc { transform: none !important; margin-top: 18px; } .oc-lines { display: none; }
+  .oc-divisions { flex-direction: column; gap: 20px; margin-top: 18px; align-items: stretch; } .oc-division { flex: none; align-items: stretch; }
+  .oc-head { justify-self: start; align-self: flex-start; min-height: 34px; font-size: 16px; } .oc-head.is-line { display: none; }
+  .oc-division > ul { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 10px; }
+  .oc-name { font-size: 16px; } .oc-count { font-size: 14px; }
+  .oc-projects { grid-template-columns: repeat(6, 1fr); } .oc-projects button { height: 14px; padding: 0; border-radius: 4px; text-indent: -999px; }
+}
+@media (max-width: 760px) {
+  .dt-stage.is-chart { min-height: 0; padding: 22px 16px 18px; border-radius: 18px; }
+  .is-chart .dt-intro dl { gap: 10px 28px; flex-wrap: wrap; }
+  .oc-division > ul { grid-template-columns: 1fr 1fr; }
+  .is-chart.has-screen > :not(.dt-screen) { display: none; } .is-chart .dt-screen { position: static; width: 100%; padding: 0; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) { .oc, .oc li { transition: none; } .oc-lines path, .oc-division > ul > li, .oc-projects li { animation: none; } }

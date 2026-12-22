@@ -8,8 +8,12 @@ import { useLiveRefresh } from "../live";
 import { MonthlyRequestDetails } from "./MonthlyRequestDetails";
 import type { ProjectGroup } from "./MonthlyReviewPortfolio";
 import "./monthly-review.css";
+import { flagProjects, healthOf, reviewDay, suggestConcerns, suggestWins, type AttentionData } from "./review/attention";
 import { DigitalTree } from "./review/DigitalTree";
 import { treeData, treeItems, type TreeData } from "./review/departments";
+import { HighlightLists } from "./review/HighlightLists";
+import { NeedsAttention } from "./review/NeedsAttention";
+import { useSavedCopy } from "./review/useSavedCopy";
 import { change as gainOf, type RoadmapItem } from "./review/model";
 import { ProgressTab, WorkingNow } from "./review/ProgressTab";
 import { ProjectPanel } from "./review/ProjectPanel";
@@ -18,15 +22,15 @@ import "./review/review.css";
 
 export type Item = { id: number; created_project_id?: number | null; project_status?: string | null; project_progress?: number | null; photos?: { id: number; created_at: string; body?: string }[]; group_id?: number | null; links?: { id: number; title: string; url: string }[]; project_no?: string; request_no?: string; name?: string; title?: string; description?: string;
   department_name: string; reporting_category: string; owner_name?: string; requester_name?: string; status: string | null;
-  progress: number | null; baseline_progress?: number | null; current_update?: string; next_action?: string;
+  progress: number | null; baseline_progress?: number | null; baseline_status?: string | null; current_update?: string; next_action?: string;
   desired_outcome?: string; due_date?: string; target_date?: string; start_date?: string; image_id?: number;
   month_updates?: number; is_new?: number; snapshot_at?: string; progress_updated_at?: string | null; created_at: string };
-export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData>;
+export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData> & Partial<AttentionData>;
 export const currentMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
-const tabs = [["tree", "Digital Tree"], ["progress", "Progress"], ["now", "Working on now"], ["roadmap", "Roadmap"], ["requests", "Requests"]] as const;
+const tabs = [["tree", "Digital Tree"], ["progress", "Progress"], ["now", "Working on now"], ["roadmap", "Roadmap"], ["attention", "Needs attention"], ["requests", "Requests"]] as const;
 type Tab = typeof tabs[number][0];
 /** Older links used other view names; send them to the tab that now holds that content. */
-const tabFor = (view: string | null): Tab => view === null || view === "tree" ? "tree" : view === "now" || view === "current" ? "now" : view === "roadmap" || view === "plans" ? "roadmap" : view === "requests" ? "requests" : "progress";
+const tabFor = (view: string | null): Tab => view === null || view === "tree" ? "tree" : view === "now" || view === "current" ? "now" : view === "roadmap" || view === "plans" ? "roadmap" : view === "requests" || view === "attention" ? view : "progress";
 
 export function MonthlyReviewPage() {
   const [params, setParams] = useSearchParams();
@@ -59,9 +63,22 @@ export function MonthlyReviewPage() {
     if (!presenting) return;
     document.body.classList.add("monthly-presenting");
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !document.querySelector("[role=dialog]")) setPresenting(false); };
-    window.addEventListener("keydown", key);
-    return () => { document.body.classList.remove("monthly-presenting"); window.removeEventListener("keydown", key); presentButton.current?.focus(); };
+    // Leaving full screen any other way (F11, holding Esc) ends the presentation too.
+    const left = () => { if (!document.fullscreenElement) setPresenting(false); };
+    window.addEventListener("keydown", key); document.addEventListener("fullscreenchange", left);
+    return () => { document.body.classList.remove("monthly-presenting"); window.removeEventListener("keydown", key); document.removeEventListener("fullscreenchange", left);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      presentButton.current?.focus(); };
   }, [presenting]);
+  /** Present in full screen. A browser that refuses still gets the presentation inside its window. */
+  const present = async () => {
+    setPresenting(true);
+    try {
+      await document.documentElement.requestFullscreen();
+      // Keeps Esc for closing a department first; without it the browser would leave full screen straight away.
+      await (navigator as Navigator & { keyboard?: { lock?: (keys: string[]) => Promise<void> } }).keyboard?.lock?.(["Escape"]);
+    } catch { /* Not supported or not allowed. */ }
+  };
   // One underline that slides to the chosen tab.
   const tabBar = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{ left: number; width: number } | null>(null);
@@ -90,6 +107,12 @@ export function MonthlyReviewPage() {
   const gain = gains.length ? Math.round(gains.reduce((sum, value) => sum + value, 0) / gains.length) : null;
   const branchItems = useMemo(() => treeItems(data, month === currentMonth()), [loadedData, overrides, month]);
   const branchData = useMemo(() => treeData(loadedData), [loadedData]);
+  const day = reviewDay(month);
+  const health = useMemo(() => new Map(branchItems.map(item => [item.id, healthOf(item, day)])), [branchItems, day]);
+  const savedAttention = useMemo<AttentionData>(() => ({ attention: loadedData?.attention ?? [], attentionNotes: loadedData?.attentionNotes ?? [], highlights: loadedData?.highlights ?? { wins: null, concerns: null } }), [loadedData]);
+  const [attention, saveAttention] = useSavedCopy(savedAttention, load);
+  const flags = useMemo(() => flagProjects(branchItems, branchData.adoption, attention.attentionNotes, day), [branchItems, branchData, attention, day]);
+  const suggestions = useMemo(() => ({ wins: suggestWins(branchItems), concerns: suggestConcerns(attention.attention, flags) }), [branchItems, attention, flags]);
   const open = (id: number, order: number[]) => setPanel({ id, order });
 
   return <div className={`rv${presenting ? " is-presenting" : ""}`}>
@@ -102,7 +125,7 @@ export function MonthlyReviewPage() {
       <div className="rv-actions">
         {!presenting && <button className="button button-secondary" disabled={!ready} onClick={() => openGroupEditor(null)}>Manage portfolios</button>}
         {presenting ? <button className="button button-secondary" onClick={() => setPresenting(false)}>Exit presentation</button>
-          : <button ref={presentButton} className="button button-primary" disabled={!ready} onClick={() => setPresenting(true)}>Present</button>}
+          : <button ref={presentButton} className="button button-primary" disabled={!ready} onClick={() => void present()}>Present</button>}
       </div>
     </header>
     {ready && tab !== "tree" && <section className="rv-banner" aria-label={`${label} at a glance`}>
@@ -116,18 +139,20 @@ export function MonthlyReviewPage() {
         <div className="rv-banner-bar"><i style={{ width: `${average ?? 0}%` }} /></div>
         {gain !== null && <span>{gain ? `${gain > 0 ? "+" : ""}${gain} since last month` : "No change since last month"}</span>}
       </div>
+      {tab === "progress" && <HighlightLists key={month} month={month} saved={attention.highlights} suggestions={suggestions} save={saveAttention} onOpen={id => open(id, [id])} />}
     </section>}
     <nav ref={tabBar} className="rv-tabs" aria-label="Review sections">{tabs.map(([value, title]) => <button key={value} aria-current={tab === value ? "page" : undefined} className={tab === value ? "is-active" : ""} onClick={() => change("view", value)}>
-      {title}{value === "now" && ready ? <span>{working}</span> : value === "requests" && ready ? <span>{requests.length}</span> : null}
+      {title}{value === "now" && ready ? <span>{working}</span> : value === "attention" && ready ? <span>{attention.attention.length + flags.length}</span> : value === "requests" && ready ? <span>{requests.length}</span> : null}
     </button>)}{indicator && <i className="rv-tab-indicator" aria-hidden="true" style={{ transform: `translateX(${indicator.left}px)`, width: indicator.width }} />}</nav>
     <ErrorNotice message={ready ? error : ""} />
     <main className="rv-content" key={`${tab}-${month}`}>
       {!ready ? error ? <div className="rv-empty"><p>The review for {label} could not be loaded: {error}</p><button className="button button-secondary" onClick={() => void load()}>Try again</button></div>
         : <div className="rv-skeleton" aria-label="Loading review"><i /><i /><i /><i /><i /></div>
       : tab === "tree" ? <DigitalTree month={month} monthLabel={label} items={branchItems} data={branchData} onOpenProject={open} onReload={load} />
-      : tab === "progress" ? <ProgressTab items={data!.projects} groups={groups} onOpen={open} />
+      : tab === "progress" ? <ProgressTab items={data!.projects} health={health} groups={groups} onOpen={open} />
       : tab === "now" ? <WorkingNow items={data!.currentProjects} groups={groups} onOpen={open} />
       : tab === "roadmap" ? <Roadmap month={month} items={data!.roadmap ?? []} projects={data!.portfolio ?? []} groups={groups} onOpenProject={open} />
+      : tab === "attention" ? <NeedsAttention month={month} day={day} items={attention.attention} flags={flags} projects={data!.portfolio ?? []} save={saveAttention} onOpen={open} />
       : <section className="rv-section rv-requests" aria-label="Requests">
           <RequestStageFilter items={requests} value={requestStage} onChange={setRequestStage} />
           <RequestOverviewTable items={requests.filter(item => !requestStage || item.status === requestStage)} onOpen={setRequestId} onProject={id => open(id, [id])} showCategory={false} />

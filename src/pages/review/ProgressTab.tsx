@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { formatDate } from "../../api";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
+import { levelLabel, levelMix, type Health } from "./attention";
 import { change, progressRows, statusLabel, statusMix, statusTone, toneLabel, type ProgressRow } from "./model";
 
 const Change = ({ value }: { value: number | null }) => value === null ? <span className="rv-change is-none">—</span>
@@ -10,8 +11,10 @@ export const Progress = ({ value, tone }: { value: number | null; tone: string }
   <div className={`rv-bar is-${tone}`}><i style={{ width: `${value ?? 0}%` }} /></div><strong>{value == null ? "—" : `${value}%`}</strong>
 </div>;
 
+const Plan = ({ health }: { health?: Health }) => health ? <span className={`rv-plan is-${health.level}`}>{health.label}</span> : <span className="rv-quiet">—</span>;
+
 /** Every project except cancelled ones, portfolios first; a click opens the project's progress panel. */
-export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: ProjectGroup[]; onOpen: (id: number, order: number[]) => void }) {
+export function ProgressTab({ items, health, groups, onOpen }: { items: Item[]; health: Map<number, Health>; groups: ProjectGroup[]; onOpen: (id: number, order: number[]) => void }) {
   const [onlyUpdated, setOnlyUpdated] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const all = items.filter(item => item.status !== "cancelled");
@@ -28,6 +31,7 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
     <td className="rv-owner">{item.owner_name || "—"}</td>
     <td><Progress value={item.progress} tone={statusTone(item.status)} /></td>
     <td><Change value={change(item)} /></td>
+    <td><Plan health={health.get(item.id)} /></td>
     <td><span className={`rv-status is-${statusTone(item.status)}`}>{statusLabel(item.status)}</span></td>
     <td className="rv-next">{item.next_action || <span className="rv-quiet">No next step</span>}</td>
   </tr>;
@@ -39,6 +43,7 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
         <td className="rv-owner" />
         <td><Progress value={row.progress} tone="portfolio" /></td>
         <td><Change value={row.change} /></td>
+        <td><span className="rv-mix">{levelMix(row.members.flatMap(member => health.get(member.id) ?? [])).map(({ level, count }) => <span key={level} className={`is-${level}`} title={`${count} ${levelLabel[level].toLowerCase()}`} aria-label={`${count} ${levelLabel[level].toLowerCase()}`}>{count}</span>)}</span></td>
         <td><span className="rv-mix">{statusMix(row.members).map(({ tone, count }) => <span key={tone} className={`is-${tone}`} title={`${count} ${toneLabel[tone].toLowerCase()}`} aria-label={`${count} ${toneLabel[tone].toLowerCase()}`}>{count}</span>)}</span></td>
         <td className="rv-next rv-quiet">{row.updates ? `${row.updates} ${row.updates === 1 ? "update" : "updates"} this month` : "No updates"}</td>
       </tr>
@@ -54,12 +59,12 @@ export function ProgressTab({ items, groups, onOpen }: { items: Item[]; groups: 
       </div>
     </div>
     {shown.length ? <div className="rv-table-wrap"><table className="rv-table">
-      <colgroup><col className="rv-col-name" /><col className="rv-col-owner" /><col className="rv-col-progress" /><col className="rv-col-change" /><col className="rv-col-status" /><col /></colgroup>
-      <thead><tr><th scope="col">Project</th><th scope="col">Owner</th><th scope="col">Progress</th><th scope="col" title="Percentage points since the end of last month">Change</th><th scope="col">Status</th><th scope="col">Next step</th></tr></thead>
-      {portfolios.length > 0 && <tbody><tr className="rv-band"><th colSpan={6}>Portfolios</th></tr>{portfolios.map(portfolioRow)}</tbody>}
-      {singles.length > 0 && <tbody><tr className="rv-band"><th colSpan={6}>Individual projects</th></tr>{singles.map(row => projectRow(row.members[0], false))}</tbody>}
+      <colgroup><col className="rv-col-name" /><col className="rv-col-owner" /><col className="rv-col-progress" /><col className="rv-col-change" /><col className="rv-col-plan" /><col className="rv-col-status" /><col /></colgroup>
+      <thead><tr><th scope="col">Project</th><th scope="col">Owner</th><th scope="col">Progress</th><th scope="col" title="Percentage points since the end of last month">Change</th><th scope="col" title="Progress against the time passed between the start and due dates">Plan</th><th scope="col">Status</th><th scope="col">Next step</th></tr></thead>
+      {portfolios.length > 0 && <tbody><tr className="rv-band"><th colSpan={7}>Portfolios</th></tr>{portfolios.map(portfolioRow)}</tbody>}
+      {singles.length > 0 && <tbody><tr className="rv-band"><th colSpan={7}>Individual projects</th></tr>{singles.map(row => projectRow(row.members[0], false))}</tbody>}
     </table></div> : <p className="rv-empty">No project was updated this month.</p>}
-    <p className="rv-footnote">Change is percentage points since last month. Portfolios show the average of their projects.</p>
+    <p className="rv-footnote">Change is percentage points since last month. Portfolios show the average of their projects. Plan compares progress with the time passed: amber from 10 points behind or on hold, red above 25 or past due.</p>
   </section>;
 }
 

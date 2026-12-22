@@ -1069,10 +1069,53 @@ describe("DTU Control Centre API", () => {
     expect((await send("patch", `/monthly-review/departments/${code("QM")}`, { championName: "" })).body).toMatchObject({ champion_name: null, champion_photo: null });
     expect((await request(app).get(`/api/staff/monthly-review/departments/${code("QM")}/photo`).set("Cookie", cookie)).status).toBe(404);
 
+    // The old "Production" and "Management" departments leave the chart; their projects wait to be placed.
+    const old = ["Production", "Management"].map(name => Number(db.prepare("INSERT INTO departments(name, code) VALUES (?, ?)").run(name, name.toUpperCase()).lastInsertRowid));
+    db.prepare("UPDATE projects SET department_id = ?, department_name = 'Production' WHERE id = ?").run(old[0], vague);
+    await seedDatabase(); placeProjectsByName();
+    expect(await placed(vague)).toMatchObject({ department_id: null });
+    expect((db.prepare("SELECT department_name FROM projects WHERE id = ?").get(vague) as { department_name: string }).department_name).toBe("Production");
+
     // Restarting never duplicates a department or moves one.
     await seedDatabase();
     expect((await report("2026-12")).departments).toHaveLength(11);
     db.prepare("DELETE FROM projects WHERE id IN (?, ?, ?)").run(hra, vague, created.body.id);
+  });
+
+  it("keeps issues, decisions, project notes and highlights by month for the Needs attention tab", async () => {
+    const send = (method: "post" | "patch" | "put" | "delete", url: string, body: object = {}) => request(app)[method](`/api/staff/monthly-review${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
+    const report = async (month: string) => (await request(app).get(`/api/staff/monthly-review?month=${month}`).set("Cookie", cookie)).body;
+    expect((await request(app).post("/api/staff/monthly-review/attention").send({})).status).toBe(401);
+    const added = await send("post", "/attention", { kind: "decision", need: "  Approve 5 tablets ", projectId: briefingProjectId, ownerName: "Mr Tan", dueDate: "2026-12-30", month: "2026-11" });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({ kind: "decision", need: "Approve 5 tablets", project_id: briefingProjectId, owner_name: "Mr Tan", month: "2026-11", resolved_month: null });
+    for (const wrong of [{ need: " " }, { dueDate: "2026-02-30" }, { kind: "flag" }, { projectId: 999999 }]) expect((await send("post", "/attention", { kind: "issue", need: "Wi-Fi", month: "2026-11", ...wrong })).status).toBe(400);
+
+    // Solved in December: still open in November's review, gone from December's.
+    expect((await send("patch", `/attention/${added.body.id}`, { resolvedMonth: "2026-12" })).body).toMatchObject({ need: "Approve 5 tablets", resolved_month: "2026-12", month: "2026-11" });
+    expect((await report("2026-10")).attention).toEqual([]);
+    expect((await report("2026-11")).attention).toHaveLength(1);
+    expect((await report("2026-12")).attention).toEqual([]);
+    await send("patch", `/attention/${added.body.id}`, { resolvedMonth: null });
+    expect((await report("2026-12")).attention).toHaveLength(1);
+    expect((await send("delete", `/attention/${added.body.id}`)).status).toBe(200);
+    expect((await send("delete", `/attention/${added.body.id}`)).status).toBe(404);
+
+    // A project's note carries forward until it is changed or cleared.
+    const note = (body: object) => send("put", `/attention/projects/${briefingProjectId}`, body);
+    expect((await note({ month: "2026-10", need: "Server space", ownerName: "IT" })).status).toBe(200);
+    expect((await report("2026-09")).attentionNotes).toEqual([]);
+    expect((await report("2026-11")).attentionNotes).toEqual([{ project_id: briefingProjectId, need: "Server space", owner_name: "IT", due_date: null }]);
+    await note({ month: "2026-12" });
+    expect((await report("2026-12")).attentionNotes).toEqual([]);
+    expect((await report("2026-11")).attentionNotes).toHaveLength(1);
+
+    expect((await report("2026-12")).highlights).toEqual({ wins: null, concerns: null });
+    const wins = [{ text: "Leave board is live", projectId: null }];
+    expect((await send("put", "/highlights", { month: "2026-12", wins })).body).toEqual({ wins, concerns: null });
+    expect((await send("put", "/highlights", { month: "2026-12", concerns: [] })).body).toEqual({ wins, concerns: [] });
+    expect((await send("put", "/highlights", { month: "2026-12", wins: null, concerns: null })).body).toEqual({ wins: null, concerns: null });
+    expect((await send("put", "/highlights", { month: "2026-12", wins: [1, 2, 3, 4].map(text => ({ text: String(text) })) })).status).toBe(400);
   });
 
   it("saves roadmap items for the monthly review, checks their dates and links, and keeps them to admins and leads", async () => {

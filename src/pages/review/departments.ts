@@ -13,6 +13,18 @@ export type Branch = { department: Department; projects: BranchProject[]; averag
 const shortNames: Record<string, string> = { DTU: "DTU", QM: "QM", HR: "HR", BD: "BD" };
 export const shortName = (department: Department) => shortNames[department.code] ?? department.name;
 
+/** The company's own organisation chart. Departments not listed here report straight to the top, without a division. */
+const divisionList = [
+  { name: "Manufacturing", codes: ["PROD1", "PROD2", "SHE", "MTN"] },
+  { name: "Technical", codes: ["RND", "QM"] },
+  { name: "MM & Logistics", codes: ["MMD", "LOG"] }
+];
+export function byDivision(branches: Branch[]) {
+  const listed = divisionList.map(({ name, codes }) => ({ name, branches: codes.flatMap(code => branches.filter(branch => branch.department.code === code)) }));
+  const direct = branches.filter(branch => !divisionList.some(division => division.codes.includes(branch.department.code)));
+  return [...listed, { name: "", branches: direct }].filter(division => division.branches.length);
+}
+
 const percent = (active: number, target: number) => target > 0 ? Math.round(active / target * 100) : null;
 export const adoptionPercent = (entry: Adoption) => percent(entry.active_users, entry.target_users)!;
 
@@ -30,7 +42,7 @@ const toneOrder: Tone[] = ["active", "hold", "planned", "done", "muted"];
 /** Projects as the tree shows them: today's figures for the running month, otherwise what was recorded by month end. */
 export function treeItems(report: { projects?: Item[]; portfolio?: Item[] } | null, running: boolean) {
   const now = new Map(running ? (report?.portfolio ?? []).map(item => [item.id, item]) : []);
-  return (report?.projects ?? []).map(item => { const today = now.get(item.id); return today ? { ...item, status: today.status ?? item.status, progress: today.progress ?? item.progress, current_update: today.current_update || item.current_update } : item; });
+  return (report?.projects ?? []).map(item => { const today = now.get(item.id); return today ? { ...item, status: today.status ?? item.status, progress: today.progress ?? item.progress, current_update: today.current_update || item.current_update, progress_updated_at: today.progress_updated_at } : item; });
 }
 export const treeData = (report: Partial<TreeData> | null): TreeData => ({ departments: report?.departments ?? [], projectDepartments: report?.projectDepartments ?? [], adoption: report?.adoption ?? [] });
 
