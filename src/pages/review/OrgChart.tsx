@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { humanize } from "../../api";
-import { CrownIcon, DepartmentIcon } from "./departmentIcons";
+import { CrownIcon, DepartmentIcon, DoneIcon } from "./departmentIcons";
 import { byDivision, shortName, type Branch } from "./departments";
 
 type Line = { id: number; path: string };
@@ -76,7 +76,7 @@ export function OrgChart({ branches, selectedId, register, onPick, onOpenProject
           {projects.length > 0 && <ol className="oc-projects">{projects.map(({ item, tone }, index) => <li key={item.id} style={{ "--row": index } as CSSProperties}>
             <button type="button" className={`is-${tone}`} aria-label={`${item.name}, ${detail(item)}`}
               onMouseEnter={event => point(event.currentTarget, item.name, detail(item))} onMouseLeave={() => setTip(null)} onFocus={event => point(event.currentTarget, item.name, detail(item))} onBlur={() => setTip(null)}
-              onClick={() => { setTip(null); onOpenProject(item.id, projects.map(project => project.item.id)); }} /></li>)}</ol>}
+              onClick={() => { setTip(null); onOpenProject(item.id, projects.map(project => project.item.id)); }}>{tone === "done" && <DoneIcon monitoring={item.status === "complete_monitoring"} />}</button></li>)}</ol>}
         </li>;
       })}</ul>
     </section>)}</div>

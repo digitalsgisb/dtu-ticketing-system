@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, json } from "../../api";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
-import { CrownIcon, DepartmentIcon } from "./departmentIcons";
+import { CrownIcon, DepartmentIcon, DoneIcon } from "./departmentIcons";
 import { adoptionTotal, buildBranches, byDivision, shortName, type Adoption, type Branch, type Department, type TreeData } from "./departments";
 import { DepartmentScreen, type DepartmentEdits } from "./DepartmentScreen";
 import { OrgChart } from "./OrgChart";
@@ -119,6 +119,7 @@ export function DigitalTree({ look = "chart", month, monthLabel, items, data: lo
   const shownIds = new Set(projects.map(item => item.id));
   const adoption = adoptionTotal(data.adoption.filter(entry => shownIds.has(entry.project_id)));
   const reached = branches.filter(branch => branch.projects.length).length;
+  const monitored = branches.flatMap(branch => branch.projects).filter(project => project.owned && project.tone === "done" && project.item.status === "complete_monitoring").length;
   const tones = new Map<Tone, number>(); branches.forEach(branch => branch.projects.forEach(project => { if (project.owned) tones.set(project.tone, (tones.get(project.tone) ?? 0) + 1); }));
   const hovered = light && projects.find(item => item.id === light.id);
   const choose = (next: "tree" | "tiles") => { sessionStorage.setItem(viewKey, next); setView(next); };
@@ -137,15 +138,15 @@ export function DigitalTree({ look = "chart", month, monthLabel, items, data: lo
   return <section ref={stage} className={`dt-stage is-${view} is-${look}${open !== null ? " has-screen" : ""}`} aria-label="Digital Tree">
     {view === "tree" && <div ref={canvas} className="dt-canvas" />}
     <header className="dt-intro">
-      <p>{monthLabel}</p>
-      <h2>{projects.length} projects in {reached} of {branches.length} departments</h2>
+      {view === "chart" ? <h2>{monthLabel}</h2> : <><p>{monthLabel}</p><h2>{projects.length} projects in {reached} of {branches.length} departments</h2></>}
       <dl><div><dt>Average progress</dt><dd>{average == null ? "—" : `${average}%`}</dd></div><div><dt>User adoption</dt><dd>{adoption.now == null ? "—" : `${adoption.now}%`}</dd></div><div><dt>Champions</dt><dd>{branches.filter(branch => branch.department.champion_name).length}</dd></div></dl>
     </header>
     {view === "chart" ? <OrgChart branches={branches} selectedId={selectedId} register={register} onPick={setOpen} onOpenProject={onOpenProject} />
       : <div key={view} className="dt-badges">{branches.map(badge)}</div>}
     {hovered && view === "tree" && <div className="dt-tip" style={{ left: light!.x, top: light!.y }}><strong>{hovered.name}</strong><span>{hovered.progress == null ? "No progress yet" : `${hovered.progress}%`}</span></div>}
     <footer className="dt-foot">
-      <ul className="dt-legend" aria-label="Projects by status">{legend.map(tone => <li key={tone} className={`is-${tone}`}><i />{toneLabel[tone]} <b>{tones.get(tone) ?? 0}</b></li>)}</ul>
+      <ul className="dt-legend" aria-label="Projects by status">{legend.filter(tone => view !== "chart" || tone !== "done").map(tone => <li key={tone} className={`is-${tone}`}><i />{toneLabel[tone]} <b>{tones.get(tone) ?? 0}</b></li>)}
+        {view === "chart" && [false, true].map(monitoring => <li key={String(monitoring)} className="is-done"><i><DoneIcon monitoring={monitoring} /></i>{monitoring ? "Monitoring" : "Completed"} <b>{monitoring ? monitored : (tones.get("done") ?? 0) - monitored}</b></li>)}</ul>
       <div className="dt-tools">
         {unplaced.length > 0 && <button type="button" className="dt-tool dt-unplaced" onClick={() => { setDraft(null); setOpen("unplaced"); }}>{unplaced.length} not placed</button>}
         {view !== "chart" && supported && <button type="button" className="dt-tool dt-switch" onClick={() => choose(view === "tree" ? "tiles" : "tree")}>{view === "tree" ? "Show as tiles" : "Show the tree"}</button>}

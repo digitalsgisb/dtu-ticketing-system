@@ -119,10 +119,11 @@
 /* The organisation chart: lines come down from the company, and each department's projects hang under it. */
 .dt-stage.is-chart { container-type: inline-size; display: flex; flex-direction: column; height: auto; min-height: max(540px, calc(100vh - 288px)); padding: 26px 30px 20px; }
 .rv.is-presenting .dt-stage.is-chart { height: auto; min-height: calc(100vh - 216px); }
-.rv .dt-stage.is-chart .is-active { --tone: #2f6fd0; } .rv .dt-stage.is-chart .is-hold { --tone: #b8730d; } .rv .dt-stage.is-chart .is-planned { --tone: #5d7883; } .rv .dt-stage.is-chart .is-done { --tone: #1f8f60; } .rv .dt-stage.is-chart .is-muted { --tone: #4c6670; }
-.rv .dt-stage.is-chart .dt-screen .is-active { --tone: #6aa8ff; } .rv .dt-stage.is-chart .dt-screen .is-hold { --tone: #f3b550; } .rv .dt-stage.is-chart .dt-screen .is-planned { --tone: #c3d2d8; } .rv .dt-stage.is-chart .dt-screen .is-done { --tone: #4fd6a0; }
-.is-chart .dt-intro { position: static; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 40px; flex-wrap: wrap; max-width: none; }
-.is-chart .dt-intro > p { flex-basis: 100%; margin-bottom: -10px; }
+/* Bright blocks on a calmer background, so they stand off the teal. Planned work is an outline: not started yet. */
+.dt-stage.is-chart { background: radial-gradient(ellipse 62% 58% at 50% 56%, rgba(72, 206, 196, .13), transparent 72%), linear-gradient(168deg, #0a3344, #0d5059 62%, #0b4450); }
+.rv .dt-stage.is-chart .is-active { --tone: #5b9dff; } .rv .dt-stage.is-chart .is-done { --tone: #52dc93; } .rv .dt-stage.is-chart .is-hold { --tone: #ffb53d; }
+.is-chart .oc-projects .is-planned, .is-chart .dt-legend .is-planned i { background: rgba(214, 232, 236, .16); box-shadow: inset 0 0 0 1.5px #a9c3ca; }
+.is-chart .dt-intro { position: static; display: flex; align-items: center; justify-content: space-between; gap: 16px 40px; flex-wrap: wrap; max-width: none; }
 .is-chart .dt-intro h2 { margin: 0; }
 .is-chart .dt-intro dl { display: flex; gap: 40px; transition: opacity .45s var(--ease); }
 .is-chart.has-screen .dt-intro dl { opacity: 0; }
@@ -157,8 +158,14 @@
 .is-bare .oc-count { line-height: 1.85; color: inherit; }
 .oc-projects { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
 .oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .04s) backwards; }
-.oc-projects button { display: block; width: 100%; height: clamp(26px, calc((100vh - 745px) / var(--rows) - 5px), 46px); padding: 0; border: 0; border-radius: 7px; background: var(--tone); cursor: pointer; transition: filter .2s var(--ease); }
-.oc-projects button:hover { filter: brightness(1.22); }
+.oc-projects button { position: relative; overflow: hidden; display: block; width: 100%; height: clamp(26px, calc((100vh - 745px) / var(--rows) - 5px), 46px); padding: 0; border: 0; border-radius: 7px; background: var(--tone); cursor: pointer; transition: filter .2s var(--ease); }
+.oc-projects button:hover { filter: brightness(1.15); }
+.oc-projects button { display: grid; place-items: center; }
+.dt-done { height: 62%; aspect-ratio: 1; fill: none; stroke: #06382a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .dt-done.is-screen { height: 76%; stroke-width: 2.1; }
+.is-chart .dt-legend .is-done i { display: grid; place-items: center; width: 22px; height: 18px; }
+/* Work under way keeps moving: a light passes over each block in progress, one after another. */
+.oc-projects .is-active::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .55) 50%, transparent 75%); transform: translateX(-100%); animation: oc-pass 3.6s var(--ease) calc(1.4s + var(--at) * .16s + var(--row) * .22s) infinite; }
+@keyframes oc-pass { 45%, 100% { transform: translateX(100%); } }
 .oc-tip { position: absolute; z-index: 3; display: grid; gap: 2px; width: max-content; max-width: min(300px, 100%); padding: 9px 14px; border-radius: 10px; background: #fff; color: #0a2940; font-size: 16px; line-height: 1.3; box-shadow: 0 12px 28px rgba(3, 32, 42, .4); pointer-events: none; transform: translateY(calc(-100% - 8px)); }
 .oc-tip span { font-size: 14px; color: #47616f; }
 @media (hover: none) { .oc-tip { display: none; } }
@@ -188,4 +195,4 @@
   .oc-division > ul { grid-template-columns: 1fr 1fr; }
   .is-chart.has-screen > :not(.dt-screen) { display: none; } .is-chart .dt-screen { position: static; width: 100%; padding: 0; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-@media (prefers-reduced-motion: reduce) { .oc, .oc li { transition: none; } .oc-lines path, .oc-division > ul > li, .oc-projects li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .oc, .oc li { transition: none; } .oc-lines path, .oc-division > ul > li, .oc-projects li, .oc-projects .is-active::after { animation: none; } }
