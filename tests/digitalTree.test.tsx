@@ -54,11 +54,13 @@ it("hangs shared projects on every department using them but averages only the o
 
 it("opens on the organisation chart and moves between departments with the keyboard", async () => {
   await render();
-  expect(host.querySelector("h2")?.textContent).toBe("2 projects in 2 of 3 departments");
+  expect(host.querySelector("h2")?.textContent).toBe("December 2026");
   expect(button("Production 1, 2 projects, no champion yet")).toBeTruthy();
   expect([...host.querySelectorAll(".oc-division")].map(group => [group.querySelector(".oc-head")!.textContent, [...group.querySelectorAll(".oc-name")].map(name => name.textContent)])).toEqual([["Manufacturing", ["Production 1", "SHE"]], ["", ["BD"]]]);
   expect([...host.querySelectorAll(".oc-division > ul > li")].map(entry => entry.querySelectorAll(".oc-projects li").length)).toEqual([2, 1, 0]);
   expect(host.querySelector(".oc-card.is-bare")!.textContent).toBe("BDNone yet");
+  // Finished work wears a tick, and a screen while it is still being monitored.
+  expect([...host.querySelectorAll(".dt-legend li")].map(entry => entry.textContent)).toEqual(["In progress 1", "On hold 1", "Planned 0", "Completed 0", "Monitoring 0"]);
   // Blocks carry no name; pointing at one shows it, and only a department with a champion wears a crown.
   const block = host.querySelector<HTMLElement>(".oc-projects button")!;
   expect(block.textContent).toBe(""); expect(host.querySelectorAll(".oc .dt-crown")).toHaveLength(1);
@@ -70,6 +72,16 @@ it("opens on the organisation chart and moves between departments with the keybo
   await press("ArrowRight"); expect(screen()).toContain("DTU has no project here yet.");
   await press("ArrowRight"); expect(screen()).toContain("Production 1");
   await press("Escape"); expect(screen()).toBe("");
+});
+
+it("marks completed work with a tick and monitored work with a tick on a screen", async () => {
+  const finished = [item(5, "Label", 100, "completed"), item(6, "Scale", 100, "complete_monitoring"), item(7, "Gate", 100, "complete_monitoring")];
+  projects.push(...finished); tree.projectDepartments.push(...finished.map(entry => ({ project_id: entry.id, department_id: 3, used_by: [] }))); saved = structuredClone(tree);
+  try {
+    await render();
+    expect([...host.querySelectorAll(".oc .dt-done")].map(icon => icon.classList.contains("is-screen")).sort()).toEqual([false, true, true]);
+    expect(host.querySelector(".dt-legend")!.textContent).toContain("Completed 1Monitoring 2");
+  } finally { projects.splice(-3); tree.projectDepartments.splice(-3); }
 });
 
 it("presents in full screen and leaves both together", async () => {

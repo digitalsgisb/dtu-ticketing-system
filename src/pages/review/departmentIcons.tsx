@@ -17,6 +17,10 @@ const icons: Record<string, ReactNode> = {
 export function DepartmentIcon({ code }: { code: string }) {
   return <svg className="dt-icon" viewBox="0 0 24 24" aria-hidden="true">{icons[code] ?? <path d="M12 21v-8M12 13C7 13 5 9.500 5 5c4.500 0 7 2.500 7 8zM12 10c0-4 2.500-6 7-6 0 4.500-2 7.500-7 8" />}</svg>;
 }
+/** Completed is a tick; completed and still being monitored is a tick on a screen. */
+export function DoneIcon({ monitoring }: { monitoring: boolean }) {
+  return <svg className={`dt-done${monitoring ? " is-screen" : ""}`} viewBox="0 0 24 24" aria-hidden="true">{monitoring ? <><rect x="2.500" y="3" width="19" height="14" rx="2.500" /><path d="M8 21h8M12 17v4M8 10l3 3 5-5.500" /></> : <path d="m4.500 12.500 5 5 10-11" />}</svg>;
+}
 export function CrownIcon() {
   return <svg className="dt-crown" viewBox="0 0 24 16" aria-hidden="true"><path d="M2.500 3.500 7 8l5-6.500L17 8l4.500-4.500L19.800 14H4.200z" /></svg>;
 }
