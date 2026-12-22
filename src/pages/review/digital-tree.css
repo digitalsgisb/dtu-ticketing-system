@@ -160,6 +160,8 @@
 .oc-projects ol { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 0; padding: 0; list-style: none; }
 /* A portfolio's projects sit inside one border, which lights up while any of them is pointed at. */
 .oc-projects .is-framed { padding: 5px; border-radius: 11px; box-shadow: inset 0 0 0 1.5px rgba(143, 240, 228, .6); transition: box-shadow .2s var(--ease); }
+/* The border is thin, so it can be pointed at from just outside it too. */
+.oc-projects .is-framed { position: relative; } .oc-projects .is-framed::before { content: ""; position: absolute; inset: -3px; }
 .oc-projects .is-framed:hover, .oc-projects .is-framed:focus-within { box-shadow: inset 0 0 0 2px #fff; }
 .oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .04s) backwards; }
 .oc-projects button { position: relative; overflow: hidden; display: block; width: 100%; height: clamp(26px, calc((100vh - 745px) / var(--rows) - 5px), 46px); padding: 0; border: 0; border-radius: 7px; background: var(--tone); cursor: pointer; transition: filter .2s var(--ease); }

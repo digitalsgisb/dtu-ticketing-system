@@ -75,7 +75,8 @@ export function OrgChart({ branches, portfolios, selectedId, register, onPick, o
             <span className="oc-name">{shortName(department)}</span>
             <span className="oc-count">{projects.length ? <><b>{projects.length}</b> {projects.length === 1 ? "project" : "projects"}</> : "None yet"}</span>
           </button>
-          {projects.length > 0 && <div className="oc-projects">{wall.map(({ portfolio, projects: members, done }) => <ol key={portfolio ?? ""} className={portfolio ? "is-framed" : undefined} aria-label={portfolio ?? undefined}>{members.map(project => {
+          {projects.length > 0 && <div className="oc-projects">{wall.map(({ portfolio, projects: members, done }) => <ol key={portfolio ?? ""} className={portfolio ? "is-framed" : undefined} aria-label={portfolio ?? undefined}
+            onMouseOver={event => { if (portfolio && !(event.target as HTMLElement).closest("button")) point(event.currentTarget, portfolio, `${done} of ${members.length} done`); }} onMouseLeave={() => setTip(null)}>{members.map(project => {
             const { item, tone } = project, show = (block: HTMLElement) => point(block, item.name, detail(item), portfolio ? `${portfolio}: ${done} of ${members.length} done` : "");
             return <li key={item.id} style={{ "--row": inOrder.indexOf(project) } as CSSProperties}>
             <button type="button" className={`is-${tone}`} aria-label={`${item.name}, ${detail(item)}`}

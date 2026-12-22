@@ -86,6 +86,11 @@ it("frames the projects of one portfolio together and still shows each one", asy
     expect(walls.map(wall => [wall.getAttribute("aria-label"), wall.querySelectorAll("li").length])).toEqual([[null, 3], ["RFID", 2]]);
     await act(async () => walls[1].querySelector("button")!.focus());
     expect(host.querySelector(".oc-tip")!.textContent).toBe("Station 2In Progress, 40%RFID: 1 of 2 done");
+    // Pointing at the border itself names the portfolio.
+    await act(async () => { walls[1].dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(host.querySelector(".oc-tip")!.textContent).toBe("RFID1 of 2 done");
+    await act(async () => { walls[1].dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })); });
+    expect(host.querySelector(".oc-tip")).toBeNull();
   } finally { projects.splice(-3); tree.projectDepartments.splice(-3); }
 });
 
