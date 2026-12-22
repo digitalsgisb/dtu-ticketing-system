@@ -10,6 +10,7 @@ import { toneLabel, type Tone } from "./model";
 import type { Tree } from "./treeShared";
 import "./digital-tree.css";
 
+const noPortfolios: { id: number; name: string }[] = [];
 const legend: Tone[] = ["active", "hold", "planned", "done"];
 const media = (query: string) => window.matchMedia?.(query).matches ?? false;
 
@@ -19,7 +20,7 @@ function Champion({ department }: { department: Department }) {
 const spoken = ({ department, projects }: Branch) => `${department.name}, ${projects.length} ${projects.length === 1 ? "project" : "projects"}, ${department.champion_name ? `champion ${department.champion_name}` : "no champion yet"}`;
 
 /** Every department and its DTU projects: as an organisation chart in the review, or on the Christmas tree. */
-export function DigitalTree({ look = "chart", month, monthLabel, items, data: loaded, onOpenProject, onReload }: { look?: "chart" | "christmas"; month: string; monthLabel: string; items: Item[]; data: TreeData; onOpenProject: (id: number, order: number[]) => void; onReload: () => Promise<unknown> }) {
+export function DigitalTree({ look = "chart", portfolios = noPortfolios, month, monthLabel, items, data: loaded, onOpenProject, onReload }: { look?: "chart" | "christmas"; portfolios?: { id: number; name: string }[]; month: string; monthLabel: string; items: Item[]; data: TreeData; onOpenProject: (id: number, order: number[]) => void; onReload: () => Promise<unknown> }) {
   const viewKey = `dtu-tree-view-${look}`;
   // Edits show here at once and stay until the server has confirmed them all.
   const [local, setLocal] = useState<TreeData | null>(null);
@@ -141,7 +142,7 @@ export function DigitalTree({ look = "chart", month, monthLabel, items, data: lo
       {view === "chart" ? <h2>{monthLabel}</h2> : <><p>{monthLabel}</p><h2>{projects.length} projects in {reached} of {branches.length} departments</h2></>}
       <dl><div><dt>Average progress</dt><dd>{average == null ? "—" : `${average}%`}</dd></div><div><dt>User adoption</dt><dd>{adoption.now == null ? "—" : `${adoption.now}%`}</dd></div><div><dt>Champions</dt><dd>{branches.filter(branch => branch.department.champion_name).length}</dd></div></dl>
     </header>
-    {view === "chart" ? <OrgChart branches={branches} selectedId={selectedId} register={register} onPick={setOpen} onOpenProject={onOpenProject} />
+    {view === "chart" ? <OrgChart branches={branches} portfolios={portfolios} selectedId={selectedId} register={register} onPick={setOpen} onOpenProject={onOpenProject} />
       : <div key={view} className="dt-badges">{branches.map(badge)}</div>}
     {hovered && view === "tree" && <div className="dt-tip" style={{ left: light!.x, top: light!.y }}><strong>{hovered.name}</strong><span>{hovered.progress == null ? "No progress yet" : `${hovered.progress}%`}</span></div>}
     <footer className="dt-foot">

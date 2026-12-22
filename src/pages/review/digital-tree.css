@@ -156,7 +156,11 @@
 .oc-count { font-size: clamp(12px, .92cqw, 15px); color: #cfe6e8; white-space: nowrap; }
 .oc-count b { font-size: 1.5em; color: #fff; }
 .is-bare .oc-count { line-height: 1.85; color: inherit; }
-.oc-projects { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.oc-projects { display: grid; gap: 6px; margin-top: 9px; }
+.oc-projects ol { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 0; padding: 0; list-style: none; }
+/* A portfolio's projects sit inside one border, which lights up while any of them is pointed at. */
+.oc-projects .is-framed { padding: 5px; border-radius: 11px; box-shadow: inset 0 0 0 1.5px rgba(143, 240, 228, .6); transition: box-shadow .2s var(--ease); }
+.oc-projects .is-framed:hover, .oc-projects .is-framed:focus-within { box-shadow: inset 0 0 0 2px #fff; }
 .oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .04s) backwards; }
 .oc-projects button { position: relative; overflow: hidden; display: block; width: 100%; height: clamp(26px, calc((100vh - 745px) / var(--rows) - 5px), 46px); padding: 0; border: 0; border-radius: 7px; background: var(--tone); cursor: pointer; transition: filter .2s var(--ease); }
 .oc-projects button:hover { filter: brightness(1.15); }
@@ -168,6 +172,7 @@
 @keyframes oc-pass { 45%, 100% { transform: translateX(100%); } }
 .oc-tip { position: absolute; z-index: 3; display: grid; gap: 2px; width: max-content; max-width: min(300px, 100%); padding: 9px 14px; border-radius: 10px; background: #fff; color: #0a2940; font-size: 16px; line-height: 1.3; box-shadow: 0 12px 28px rgba(3, 32, 42, .4); pointer-events: none; transform: translateY(calc(-100% - 8px)); }
 .oc-tip span { font-size: 14px; color: #47616f; }
+.oc-tip .oc-tip-portfolio { margin-top: 4px; padding-top: 6px; border-top: 1px solid #d5e2e4; color: #0a2940; }
 @media (hover: none) { .oc-tip { display: none; } }
 .rv.is-presenting .dt-unplaced { display: none; }
 
@@ -176,7 +181,7 @@
   .dt-stage.is-chart { padding-top: 16px; padding-bottom: 12px; } .oc { margin-top: 4px; } .oc-root { padding-block: 5px; font-size: 17px; } .oc-root img { width: 30px; height: 30px; }
   .oc-divisions { margin-top: 26px; } .oc-head { min-height: 32px; font-size: 15px; } .oc-division > ul { margin-top: 26px; }
   .oc-card { padding: 13px 3px 6px; gap: 0; } .oc-icon { width: 32px; height: 28px; } .oc-icon .dt-icon { width: 26px; height: 26px; }
-  .oc-projects { gap: 4px; margin-top: 7px; } .oc-projects button { height: clamp(20px, calc((100vh - 580px) / var(--rows) - 4px), 38px); }
+  .oc-projects { gap: 5px; margin-top: 7px; } .oc-projects ol { gap: 4px; } .oc-projects .is-framed { padding: 4px; } .oc-projects button { height: clamp(20px, calc((100vh - 580px) / var(--rows) - 4px), 38px); }
   .is-chart .dt-foot { margin-top: 8px; min-height: 0; }
 }
 
@@ -187,7 +192,7 @@
   .oc-head { justify-self: start; align-self: flex-start; min-height: 34px; font-size: 16px; } .oc-head.is-line { display: none; }
   .oc-division > ul { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 10px; }
   .oc-name { font-size: 16px; } .oc-count { font-size: 14px; }
-  .oc-projects { grid-template-columns: repeat(6, 1fr); } .oc-projects button { height: 16px; border-radius: 4px; }
+  .oc-projects ol { grid-template-columns: repeat(6, 1fr); } .oc-projects button { height: 16px; border-radius: 4px; }
 }
 @media (max-width: 760px) {
   .dt-stage.is-chart { min-height: 0; padding: 22px 16px 18px; border-radius: 18px; }

@@ -25,6 +25,15 @@ export function byDivision(branches: Branch[]) {
   return [...listed, { name: "", branches: direct }].filter(division => division.branches.length);
 }
 
+export type Cluster = { portfolio: string | null; projects: BranchProject[]; done: number };
+/** A department's projects as the chart draws them: those standing alone first, then each portfolio together, largest first. */
+export function clusters(projects: BranchProject[], portfolios: { id: number; name: string }[]): Cluster[] {
+  const groups = portfolios.map(({ id, name }) => ({ name, members: projects.filter(project => project.item.group_id === id) })).filter(group => group.members.length > 1);
+  const grouped = new Set(groups.flatMap(group => group.members));
+  const cluster = (portfolio: string | null, members: BranchProject[]) => ({ portfolio, projects: members, done: members.filter(project => project.tone === "done").length });
+  return [cluster(null, projects.filter(project => !grouped.has(project))), ...groups.sort((a, b) => b.members.length - a.members.length).map(group => cluster(group.name, group.members))].filter(entry => entry.projects.length);
+}
+
 const percent = (active: number, target: number) => target > 0 ? Math.round(active / target * 100) : null;
 export const adoptionPercent = (entry: Adoption) => percent(entry.active_users, entry.target_users)!;
 

@@ -145,7 +145,7 @@ export function MonthlyReviewPage() {
     <main className="rv-content" key={`${tab}-${month}`}>
       {!ready ? error ? <div className="rv-empty"><p>The review for {label} could not be loaded: {error}</p><button className="button button-secondary" onClick={() => void load()}>Try again</button></div>
         : <div className="rv-skeleton" aria-label="Loading review"><i /><i /><i /><i /><i /></div>
-      : tab === "tree" ? <DigitalTree month={month} monthLabel={label} items={branchItems} data={branchData} onOpenProject={open} onReload={load} />
+      : tab === "tree" ? <DigitalTree portfolios={groups} month={month} monthLabel={label} items={branchItems} data={branchData} onOpenProject={open} onReload={load} />
       : tab === "progress" ? <ProgressTab items={data!.projects} health={health} groups={groups} onOpen={open} />
       : tab === "now" ? <WorkingNow items={data!.currentProjects} groups={groups} onOpen={open} />
       : tab === "roadmap" ? <Roadmap month={month} items={data!.roadmap ?? []} projects={data!.portfolio ?? []} groups={groups} onOpenProject={open} />
