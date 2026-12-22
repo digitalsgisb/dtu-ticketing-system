@@ -143,7 +143,7 @@
 
 /* Roadmap */
 /* DTU colours: turquoise is moving, deep teal is done, clear glass is not started; amber only warns that work is on hold. */
-.rv-roadmap { position: relative; }
+.rv-roadmap { position: relative; container-type: inline-size; }
 .rv .rv-roadmap .is-active { --tone: #1b9a9c; --bar: linear-gradient(100deg, rgba(20, 128, 142, .9), rgba(48, 192, 184, .84)); --on-bar: #fff; }
 .rv .rv-roadmap .is-done { --tone: #0c4a5c; --bar: linear-gradient(100deg, rgba(8, 52, 70, .92), rgba(20, 98, 112, .86)); --on-bar: #fff; }
 .rv .rv-roadmap .is-hold { --tone: #c2801a; --bar: linear-gradient(100deg, rgba(186, 114, 12, .9), rgba(224, 160, 56, .86)); --on-bar: #fff; }
@@ -163,6 +163,12 @@
 .rv-gantt-head, .rv-gantt-row { display: grid; grid-template-columns: var(--rv-label) minmax(720px, 1fr); }
 .rv-gantt-head { position: sticky; top: 0; z-index: 2; background: rgba(255, 255, 255, .6); border-bottom: 1px solid var(--line); }
 .rv-gantt-corner { border-right: 1px solid var(--line); }
+/* Where the whole timeline fits, the months and weeks stay under the top bar while the page scrolls. Narrower, the chart scrolls sideways instead. */
+@container (min-width: 992px) {
+  .rv-gantt { overflow: clip; }
+  .rv-gantt-head { top: 78px; background: rgba(250, 254, 254, .94); box-shadow: 0 6px 16px rgba(8, 52, 70, .07); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .rv.is-presenting .rv-gantt-head { top: -26px; }
+}
 .rv-track { position: relative; min-width: 0; background-image: repeating-linear-gradient(to right, transparent 0 calc(100% / var(--weeks) - 1px), var(--line) calc(100% / var(--weeks) - 1px) calc(100% / var(--weeks))); }
 .rv-scale { height: 58px; background-image: none; }
 .rv-scale-month { position: absolute; top: 0; height: 28px; padding: 6px 10px 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; border-left: 1px solid var(--line); }
