@@ -647,10 +647,14 @@ export function nextIdentifier(kind: "REQ" | "PRJ" | "TKT") {
 
 /** Add any missing department and give each its place on the tree. A department already set up in Admin keeps its name. */
 function seedDepartments() {
-  // DTU stays a department in Admin, but tier 0 keeps it off the tree and out of the project lists.
-  db.prepare("INSERT OR IGNORE INTO departments(name, code) VALUES (?, ?)").run("Digital Transformation Unit", "DTU");
-  db.prepare("UPDATE departments SET tree_tier = 0 WHERE code = 'DTU'").run();
-  // Left over from before the fixed list: "Production" could be Production 1 or 2, and "Management" is not a department.
+  // DTU was off the tree for a while; clearing its tier lets the list below put it back.
+  db.prepare("UPDATE departments SET tree_tier = NULL WHERE code = 'DTU' AND tree_tier = 0").run();
+  // These two were first listed as Production 1 and Production 2. A name changed by hand in Admin is left alone.
+  for (const [code, before, name] of [["PROD1", "Production 1", "Roll Making"], ["PROD2", "Production 2", "Conversion"]]) {
+    const renamed = db.prepare("UPDATE OR IGNORE departments SET name = ?, subtitle = ? WHERE code = ? AND name = ?").run(name, before, code, before).changes;
+    if (renamed) db.prepare("UPDATE projects SET department_name = ? WHERE department_name = ? AND department_id = (SELECT id FROM departments WHERE code = ?)").run(name, before, code);
+  }
+  // Tier 0 keeps a department off the tree and out of the project lists. Left over from before the fixed list: "Production" could be Production 1 or 2, and "Management" is not a department.
   db.prepare("UPDATE departments SET tree_tier = 0 WHERE tree_tier IS NULL AND lower(trim(name)) IN ('production', 'management')").run();
   departmentList.forEach((item, index) => {
     const rows = db.prepare("SELECT id, name, code, tree_tier FROM departments").all() as { id: number; name: string; code: string; tree_tier: number | null }[];

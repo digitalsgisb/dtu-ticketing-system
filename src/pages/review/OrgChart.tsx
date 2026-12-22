@@ -1,20 +1,24 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { humanize } from "../../api";
 import { CrownIcon, DepartmentIcon } from "./departmentIcons";
 import { byDivision, shortName, type Branch } from "./departments";
 
 type Line = { id: number; path: string };
 const spoken = ({ department, projects }: Branch) => `${department.name}, ${projects.length} ${projects.length === 1 ? "project" : "projects"}, ${department.champion_name ? `champion ${department.champion_name}` : "no champion yet"}`;
 
+const detail = (item: Branch["projects"][number]["item"]) => `${humanize(item.status)}${item.progress == null ? "" : `, ${item.progress}%`}`;
+
 /**
- * The company's organisation chart, with each department's projects hanging under it: one block each, in its status
- * colour, so a busy department is a long column. Opening a department slides the chart to keep it beside the screen.
+ * The company's organisation chart, with a wall of blocks under each department: one per project, in its status
+ * colour, so a busy department shows at a glance. Pointing at a block names the project. Opening a department slides the chart to keep it beside the screen.
  */
 export function OrgChart({ branches, selectedId, register, onPick, onOpenProject }: { branches: Branch[]; selectedId: number | null; register: (id: number, element: HTMLElement | null) => void; onPick: (id: number) => void; onOpenProject: (id: number, order: number[]) => void }) {
   const chart = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [shift, setShift] = useState(0);
   const divisions = useMemo(() => byDivision(branches), [branches]);
-  const longest = Math.max(1, ...branches.map(branch => branch.projects.length));
+  const [tip, setTip] = useState<{ name: string; detail: string; side: CSSProperties; y: number } | null>(null);
+  const rows = Math.max(1, ...branches.map(branch => Math.ceil(branch.projects.length / 2)));
   const shape = divisions.map(division => division.branches.map(branch => branch.department.id).join()).join("|");
 
   // Lines are measured from the boxes, so they always meet them whatever the size of the screen.
@@ -45,8 +49,15 @@ export function OrgChart({ branches, selectedId, register, onPick, onOpenProject
     return () => observer?.disconnect();
   }, [shape, selectedId]);
 
+  const point = (block: HTMLElement, name = "", detail = "") => {
+    const host = chart.current!.getBoundingClientRect(), at = block.getBoundingClientRect();
+    // The label opens towards the middle of the chart, so it never runs off either side.
+    const fromLeft = at.left - host.left < host.width / 2;
+    setTip({ name, detail, side: fromLeft ? { left: at.left - host.left } : { right: host.right - at.right }, y: at.top - host.top });
+  };
+
   let order = 0;
-  return <div ref={chart} className="oc" style={{ "--longest": longest, transform: shift ? `translate3d(${shift}px, 0, 0)` : undefined } as CSSProperties}>
+  return <div ref={chart} className="oc" style={{ "--rows": rows, transform: shift ? `translate3d(${shift}px, 0, 0)` : undefined } as CSSProperties}>
     <svg className="oc-lines" aria-hidden="true">
       {lines.map(line => <path key={line.id} d={line.path} pathLength={1} />)}
       {lines.filter(line => line.id === selectedId).map(line => <path key={`on-${line.id}`} className="is-on" d={line.path} pathLength={1} />)}
@@ -58,14 +69,17 @@ export function OrgChart({ branches, selectedId, register, onPick, onOpenProject
         const { department, projects } = branch, at = order++;
         return <li key={department.id} className={selectedId === null || selectedId === department.id ? "" : "is-faded"} style={{ "--at": at } as CSSProperties}>
           <button type="button" ref={element => register(department.id, element)} data-id={department.id} className={`oc-card${projects.length ? "" : " is-bare"}${selectedId === department.id ? " is-open" : ""}`} aria-label={spoken(branch)} aria-expanded={selectedId === department.id} onClick={() => onPick(department.id)}>
-            <span className={`oc-icon${department.champion_name ? " has-champion" : ""}`}><CrownIcon /><DepartmentIcon code={department.code} /></span>
+            <span className={`oc-icon${department.champion_name ? " has-champion" : ""}`}>{department.champion_name && <CrownIcon />}<DepartmentIcon code={department.code} /></span>
             <span className="oc-name">{shortName(department)}</span>
             <span className="oc-count">{projects.length ? <><b>{projects.length}</b> {projects.length === 1 ? "project" : "projects"}</> : "None yet"}</span>
           </button>
           {projects.length > 0 && <ol className="oc-projects">{projects.map(({ item, tone }, index) => <li key={item.id} style={{ "--row": index } as CSSProperties}>
-            <button type="button" className={`is-${tone}`} title={`${item.name}${item.progress == null ? "" : `, ${item.progress}%`}`} onClick={() => onOpenProject(item.id, projects.map(project => project.item.id))}>{item.name}</button></li>)}</ol>}
+            <button type="button" className={`is-${tone}`} aria-label={`${item.name}, ${detail(item)}`}
+              onMouseEnter={event => point(event.currentTarget, item.name, detail(item))} onMouseLeave={() => setTip(null)} onFocus={event => point(event.currentTarget, item.name, detail(item))} onBlur={() => setTip(null)}
+              onClick={() => { setTip(null); onOpenProject(item.id, projects.map(project => project.item.id)); }} /></li>)}</ol>}
         </li>;
       })}</ul>
     </section>)}</div>
+    {tip && <div className="oc-tip" aria-hidden="true" style={{ ...tip.side, top: tip.y }}><strong>{tip.name}</strong><span>{tip.detail}</span></div>}
   </div>;
 }
