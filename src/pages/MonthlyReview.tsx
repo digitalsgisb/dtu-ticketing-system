@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { RequestOverviewTable, RequestStageFilter } from "../components/RequestDashboard";
@@ -8,6 +8,8 @@ import { useLiveRefresh } from "../live";
 import { MonthlyRequestDetails } from "./MonthlyRequestDetails";
 import type { ProjectGroup } from "./MonthlyReviewPortfolio";
 import "./monthly-review.css";
+import { DigitalTree } from "./review/DigitalTree";
+import { treeData, treeItems, type TreeData } from "./review/departments";
 import { change as gainOf, type RoadmapItem } from "./review/model";
 import { ProgressTab, WorkingNow } from "./review/ProgressTab";
 import { ProjectPanel } from "./review/ProjectPanel";
@@ -19,12 +21,12 @@ export type Item = { id: number; created_project_id?: number | null; project_sta
   progress: number | null; baseline_progress?: number | null; current_update?: string; next_action?: string;
   desired_outcome?: string; due_date?: string; target_date?: string; start_date?: string; image_id?: number;
   month_updates?: number; is_new?: number; snapshot_at?: string; progress_updated_at?: string | null; created_at: string };
-type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] };
-const currentMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
-const tabs = [["progress", "Progress"], ["now", "Working on now"], ["roadmap", "Roadmap"], ["requests", "Requests"]] as const;
+export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData>;
+export const currentMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
+const tabs = [["tree", "Digital Tree"], ["progress", "Progress"], ["now", "Working on now"], ["roadmap", "Roadmap"], ["requests", "Requests"]] as const;
 type Tab = typeof tabs[number][0];
 /** Older links used other view names; send them to the tab that now holds that content. */
-const tabFor = (view: string | null): Tab => view === "now" || view === "current" ? "now" : view === "roadmap" || view === "plans" ? "roadmap" : view === "requests" ? "requests" : "progress";
+const tabFor = (view: string | null): Tab => view === null || view === "tree" ? "tree" : view === "now" || view === "current" ? "now" : view === "roadmap" || view === "plans" ? "roadmap" : view === "requests" ? "requests" : "progress";
 
 export function MonthlyReviewPage() {
   const [params, setParams] = useSearchParams();
@@ -86,6 +88,8 @@ export function MonthlyReviewPage() {
   const average = recorded.length ? Math.round(recorded.reduce((sum, item) => sum + item.progress!, 0) / recorded.length) : null;
   const gains = reviewed.map(gainOf).filter((value): value is number => value !== null);
   const gain = gains.length ? Math.round(gains.reduce((sum, value) => sum + value, 0) / gains.length) : null;
+  const branchItems = useMemo(() => treeItems(data, month === currentMonth()), [loadedData, overrides, month]);
+  const branchData = useMemo(() => treeData(loadedData), [loadedData]);
   const open = (id: number, order: number[]) => setPanel({ id, order });
 
   return <div className={`rv${presenting ? " is-presenting" : ""}`}>
@@ -101,7 +105,7 @@ export function MonthlyReviewPage() {
           : <button ref={presentButton} className="button button-primary" disabled={!ready} onClick={() => setPresenting(true)}>Present</button>}
       </div>
     </header>
-    {ready && <section className="rv-banner" aria-label={`${label} at a glance`}>
+    {ready && tab !== "tree" && <section className="rv-banner" aria-label={`${label} at a glance`}>
       <div className="rv-banner-copy">
         <span>{label}</span>
         <h2>{touched} of {reviewed.length} projects updated</h2>
@@ -120,6 +124,7 @@ export function MonthlyReviewPage() {
     <main className="rv-content" key={`${tab}-${month}`}>
       {!ready ? error ? <div className="rv-empty"><p>The review for {label} could not be loaded: {error}</p><button className="button button-secondary" onClick={() => void load()}>Try again</button></div>
         : <div className="rv-skeleton" aria-label="Loading review"><i /><i /><i /><i /><i /></div>
+      : tab === "tree" ? <DigitalTree month={month} monthLabel={label} items={branchItems} data={branchData} onOpenProject={open} onReload={load} />
       : tab === "progress" ? <ProgressTab items={data!.projects} groups={groups} onOpen={open} />
       : tab === "now" ? <WorkingNow items={data!.currentProjects} groups={groups} onOpen={open} />
       : tab === "roadmap" ? <Roadmap month={month} items={data!.roadmap ?? []} projects={data!.portfolio ?? []} groups={groups} onOpenProject={open} />

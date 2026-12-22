@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import Database from "better-sqlite3";
 import argon2 from "argon2";
 import { config, paths } from "./config.js";
+import { departmentCodeFor, departmentList } from "./departmentList.js";
 import { malaysiaYear } from "./time.js";
 
 fs.mkdirSync(config.dataDir, { recursive: true });
@@ -515,6 +516,28 @@ db.exec(`CREATE TABLE IF NOT EXISTS roadmap_items (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 )`);
+// Digital Tree: where each department sits, its champion, who else uses a project, and monthly adoption.
+ensureColumn("departments", "tree_tier", "INTEGER");
+ensureColumn("departments", "sort_order", "INTEGER NOT NULL DEFAULT 100");
+ensureColumn("departments", "subtitle", "TEXT NOT NULL DEFAULT ''");
+ensureColumn("departments", "champion_name", "TEXT");
+ensureColumn("departments", "champion_photo", "TEXT");
+ensureColumn("departments", "champion_photo_type", "TEXT");
+db.exec(`CREATE TABLE IF NOT EXISTS project_departments (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  PRIMARY KEY (project_id, department_id)
+)`);
+db.exec(`CREATE TABLE IF NOT EXISTS project_adoption (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  department_id INTEGER NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
+  month TEXT NOT NULL,
+  active_users INTEGER NOT NULL,
+  target_users INTEGER,
+  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (project_id, department_id, month)
+)`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   group_id INTEGER NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE,
@@ -590,8 +613,21 @@ export function nextIdentifier(kind: "REQ" | "PRJ" | "TKT") {
   return `${kind}-${year}-${String(next).padStart(kind === "TKT" ? 6 : 4, "0")}`;
 }
 
-export async function seedDatabase() {
+/** Add any missing department and give each its place on the tree. A department already set up in Admin keeps its name. */
+function seedDepartments() {
+  // DTU stays a department in Admin, but tier 0 keeps it off the tree and out of the project lists.
   db.prepare("INSERT OR IGNORE INTO departments(name, code) VALUES (?, ?)").run("Digital Transformation Unit", "DTU");
+  db.prepare("UPDATE departments SET tree_tier = 0 WHERE code = 'DTU'").run();
+  departmentList.forEach((item, index) => {
+    const rows = db.prepare("SELECT id, name, code, tree_tier FROM departments").all() as { id: number; name: string; code: string; tree_tier: number | null }[];
+    const known = rows.find(row => row.code.toUpperCase() === item.code) ?? rows.find(row => row.name.toLowerCase() === item.name.toLowerCase() || departmentCodeFor(row.name) === item.code);
+    if (!known) db.prepare("INSERT INTO departments(name, code, subtitle, tree_tier, sort_order) VALUES (?, ?, ?, ?, ?)").run(item.name, item.code, item.subtitle, item.tier, index);
+    else if (known.tree_tier === null) db.prepare("UPDATE departments SET code = ?, subtitle = ?, tree_tier = ?, sort_order = ? WHERE id = ?").run(item.code, item.subtitle, item.tier, index, known.id);
+  });
+}
+
+export async function seedDatabase() {
+  seedDepartments();
   const count = db.prepare("SELECT COUNT(*) AS count FROM users").get() as { count: number };
   if (count.count === 0) {
     if (config.isProduction && ["ChangeMe123!", "REPLACE_WITH_A_LONG_TEMPORARY_PASSWORD"].includes(config.initialAdminPassword)) {
@@ -608,7 +644,7 @@ export async function seedDatabase() {
 export function resetDatabaseForTests() {
   if (process.env.NODE_ENV !== "test") return;
   for (const table of [
-    "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
+    "project_adoption", "project_departments", "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
     "dtu_logs", "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
     "import_batches", "users", "departments", "counters"
   ]) {

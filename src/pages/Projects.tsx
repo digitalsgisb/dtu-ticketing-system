@@ -14,6 +14,7 @@ import { applyGroupOverrides, notify, openGroupEditor, useGroupEditing } from ".
 import { definitionsFromProjects, flattenProjectGroups, groupProjectItems, type GroupLink } from "../projectGroups";
 import { QrModal } from "./ProjectDetail";
 import { OwnerPicker } from "../components/OwnerPicker";
+import { DepartmentPicker } from "../components/DepartmentPicker";
 
 const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
 const projectStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"], ["cancelled", "Cancelled"]] as const;
@@ -117,7 +118,7 @@ export function ProjectsPage() {
       group_id: group?.id ?? null, group_name: group?.name ?? null, group_summary: group?.summary ?? null, group_links: group?.links ?? [], group_total: (group?.project_ids?.length ?? 0) + 1, updated_at: new Date().toISOString() };
     setShowCreate(false);
     setCreating(current => [temp, ...current]);
-    api<{ id: number }>("/api/staff/projects", json("POST", { name: draft.name, description: draft.description, departmentName: draft.departmentName, priority: draft.priority,
+    api<{ id: number }>("/api/staff/projects", json("POST", { name: draft.name, description: draft.description, departmentName: draft.departmentName, departmentId: draft.departmentId, usedBy: draft.usedBy, priority: draft.priority,
       ownerIds: draft.ownerIds, dueDate: draft.dueDate || null, groupId: group ? group.id : null }))
       .then(() => load())
       .then(() => notify("success", `${draft.name} added${group ? ` to ${group.name}` : ""}`))
@@ -201,8 +202,8 @@ function ProjectCardSystem({ project, onOpenProject }: { project: any; onOpenPro
   return <Link to={`/projects/${project.id}#system-links`} className="project-card-system-empty" onClick={onOpenProject}>No system link yet · <span>Add one</span></Link>;
 }
 
-type ProjectDraft = { name: string; description: string; departmentName: string; ownerIds: number[]; priority: string; dueDate: string; groupId: string };
-const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentName: "", ownerIds: [], priority: "medium", dueDate: "", groupId: "" };
+type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; ownerIds: number[]; priority: string; dueDate: string; groupId: string };
+const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], ownerIds: [], priority: "medium", dueDate: "", groupId: "" };
 
 /** A portfolio's own page header: its numbers, its one QR label, and the way to add a project straight into it. */
 function PortfolioHeader({ portfolio, progress, canCreate, onBack, onQr, onAdd }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; onBack: () => void; onQr: () => void; onAdd: () => void }) {
@@ -234,7 +235,7 @@ function ProjectCreateModal({ users, portfolios, draft, onClose, onCreate }: { u
       <label>{t("title")}<input required minLength={3} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
       <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
       <div className="form-grid">
-        <label>{t("department")}<input required value={form.departmentName} onChange={e => setForm({ ...form, departmentName: e.target.value })} /></label>
+        <DepartmentPicker label={t("department")} value={form} onChange={choice => setForm({ ...form, ...choice })} />
         <OwnerPicker users={users} value={form.ownerIds} onChange={ownerIds => setForm({ ...form, ownerIds })} />
         <label>{t("priority")}<select value={form.priority} onChange={e => setForm({ ...form, priority: e.target.value })}><option>low</option><option>medium</option><option>high</option><option>critical</option></select></label>
         <label>{t("dueDate")}<input type="date" value={form.dueDate} onChange={e => setForm({ ...form, dueDate: e.target.value })} /></label>

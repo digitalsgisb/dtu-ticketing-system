@@ -1,11 +1,13 @@
 import { app } from "./app.js";
 import { config } from "./config.js";
 import { db, seedDatabase } from "./db.js";
+import { placeProjectsByName } from "./departments.js";
 import { notify } from "./services.js";
 import { malaysiaDate } from "./time.js";
 import { iotMonitor } from "./iotMonitor.js";
 
 await seedDatabase();
+placeProjectsByName();
 iotMonitor.start();
 
 const server = app.listen(config.port, "0.0.0.0", () => {

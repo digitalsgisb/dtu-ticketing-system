@@ -3,6 +3,7 @@ import type { SVGProps } from "react";
 function Icon({ children, ...props }: SVGProps<SVGSVGElement>) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{children}</svg>;
 }
+export const TreeIcon = () => <Icon><path d="M12 3 7 9h2.500L5 15h14l-4.500-6H17zM12 15v6"/></Icon>;
 export const GridIcon = () => <Icon><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></Icon>;
 export const ProjectIcon = () => <Icon><path d="M4 5h6l2 2h8v12H4z"/><path d="M4 10h16"/></Icon>;
 export const TicketIcon = () => <Icon><path d="M4 4h16v5a3 3 0 0 0 0 6v5H4v-5a3 3 0 0 0 0-6z"/><path d="M12 7v2m0 6v2"/></Icon>;
