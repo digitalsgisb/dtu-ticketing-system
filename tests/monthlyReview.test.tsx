@@ -127,6 +127,17 @@ it("places roadmap items and dated projects in portfolio bands", async () => {
   expect(host.textContent).toContain("3 projects need a start or end date");
 });
 
+it("shows a project's status and latest update while its bar is pointed at", async () => {
+  vi.mocked(api).mockImplementation(async () => ({ ...report(), portfolio: live.map(project => project.id === 1 ? { ...project, current_update: "Third team is trained" } : project) }));
+  await render("roadmap");
+  const bar = host.querySelector<HTMLElement>('.rv-gantt-bar[aria-label^="Hayari Hattoo"]')!;
+  expect(bar.getAttribute("aria-label")).toContain("In progress");
+  await act(async () => { bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+  expect(host.querySelector(".rv-tip")!.textContent).toMatch(/Hayari Hattoo.*In progress.*Third team is trained/);
+  await act(async () => { bar.closest(".rv-gantt-row")!.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body })); });
+  expect(host.querySelector(".rv-tip")).toBeNull();
+});
+
 it("leaves out projects that ended before the weeks shown, and counts them", async () => {
   const old = { ...base, id: 40, name: "Long finished", status: "completed", start_date: "2025-07-01", due_date: "2026-06-30" };
   vi.mocked(api).mockImplementation(async () => ({ ...report(), portfolio: [...live, old] }));

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { api, json } from "../../api";
+import { api, formatDate, json } from "../../api";
 import { Modal } from "../../components/UI";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
 import { ProjectDates, type ProjectDate } from "./ProjectDates";
-import { dateRange, fromDay, isoWeek, roadmapBands, shortDate, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
+import { dateRange, fromDay, isoWeek, roadmapBands, shortDate, statusLabel, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
 
 type Draft = { id?: number; title: string; note: string; start_date: string; end_date: string; state: RoadmapItem["state"]; link: string };
 const emptyDraft = (start: string): Draft => ({ title: "", note: "", start_date: start, end_date: "", state: "planned", link: "" });
@@ -14,6 +14,20 @@ const body = (draft: Draft) => ({ title: draft.title.trim(), note: draft.note.tr
   projectId: draft.link.startsWith("p-") ? Number(draft.link.slice(2)) : null, groupId: draft.link.startsWith("g-") ? Number(draft.link.slice(2)) : null });
 const fromDraft = (draft: Draft, id: number): RoadmapItem => { const sent = body(draft); return { id, title: sent.title, note: sent.note, start_date: sent.startDate, end_date: sent.endDate, state: sent.state, project_id: sent.projectId, group_id: sent.groupId }; };
 type Drag = { id: number; mode: "move" | "start" | "end"; x: number; perDay: number; start: number; end: number | null; dx: number };
+
+type Tip = { key: string; left: number; top: number; above: boolean };
+const stateLabel = { planned: "Planned", in_progress: "In progress", done: "Done" };
+
+/** Where a project stands, shown while its bar or name is pointed at. */
+function RoadmapTip({ bar, tip }: { bar: RoadmapBar; tip: Tip }) {
+  const { project, item } = bar;
+  return <div className={`rv-tip is-${bar.tone}${tip.above ? " is-above" : ""}`} style={{ left: tip.left, top: tip.top }} aria-hidden="true">
+    <strong>{bar.title}</strong>
+    <p className="rv-tip-status"><i />{item ? stateLabel[item.state] : statusLabel(project?.status)}{!item && project?.progress != null && <b>{project.progress}%</b>}</p>
+    <p className="rv-tip-update">{item ? item.note || project?.name || "Extra plan" : project?.current_update || "No update yet"}</p>
+    <small>{dateRange(bar.start, bar.end)}{!item && project?.current_update && project.progress_updated_at ? `. Updated ${formatDate(project.progress_updated_at)}` : ""}</small>
+  </div>;
+}
 
 /** Weekly timeline from last month to the month after next. Each project runs from its start to its end in its status colour; extra plans show lighter. */
 export function Roadmap({ month, items: saved, projects: savedProjects, groups, onOpenProject }: { month: string; items: RoadmapItem[]; projects: Item[]; groups: ProjectGroup[]; onOpenProject: (id: number, order: number[]) => void }) {
@@ -28,6 +42,8 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const moved = useRef(false);
+  const section = useRef<HTMLElement>(null);
+  const [tip, setTip] = useState<Tip | null>(null);
   useEffect(() => setShift(0), [month]);
 
   const range = weekRange(month, shift);
@@ -127,6 +143,15 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
     reschedule(bar.item, bar.start + step, bar.end === null ? null : bar.end + step);
   };
 
+  const point = (target: EventTarget, row: HTMLElement, key: string) => {
+    if (!(target as HTMLElement).closest(".rv-gantt-bar, .rv-milestone, .rv-gantt-title")) return setTip(null);
+    const host = section.current!.getBoundingClientRect(), at = (row.querySelector(".rv-gantt-bar, .rv-milestone") ?? row).getBoundingClientRect();
+    // Below the bar where there is room, otherwise above it; never past the right edge.
+    const above = at.bottom + 200 > window.innerHeight;
+    setTip({ key, above, left: Math.max(0, Math.min(at.left - host.left, host.width - 340)), top: (above ? at.top - 8 : at.bottom + 8) - host.top });
+  };
+  const pointed = tip && !drag ? visible.flatMap(band => band.bars).find(bar => bar.key === tip.key) : undefined;
+
   const months = (() => {
     const list: { key: string; label: string; from: number; to: number }[] = [];
     for (let day = range.start; day <= range.end; day++) {
@@ -137,7 +162,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
     return list;
   })();
 
-  return <section className="rv-section rv-roadmap" aria-label="Roadmap">
+  return <section ref={section} className="rv-section rv-roadmap" aria-label="Roadmap">
     <div className="rv-summary rv-roadmap-tools">
       <div className="rv-range">
         <button onClick={() => setShift(value => value - 4)} aria-label="Show 4 weeks earlier">‹</button>
@@ -169,17 +194,17 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
             const { start, end } = live(bar);
             const left = Math.max(0, at(start)), right = Math.min(100, at((end ?? start) + 1));
             const dates = dateRange(start, end);
-            const label = `${bar.title}, ${dates}`;
+            const label = `${bar.title}, ${dates}, ${bar.item ? stateLabel[bar.item.state] : statusLabel(bar.project?.status)}`;
             const clickable = Boolean(bar.project || (editing && bar.item));
-            return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`}>
+            return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`} onMouseOver={event => point(event.target, event.currentTarget, bar.key)} onMouseLeave={() => setTip(null)} onFocus={event => point(event.target, event.currentTarget, bar.key)} onBlur={() => setTip(null)}>
               <div className="rv-gantt-label">
                 {editing && bar.item ? <button className="rv-gantt-title" onClick={() => setDraft(toDraft(bar.item!))}>{bar.title}</button> : bar.project ? <button className="rv-gantt-title" onClick={() => onOpenProject(bar.project!.id, projectOrder)}>{bar.title}</button> : <span className="rv-gantt-title">{bar.title}</span>}
                 <small>{bar.note || (bar.kind === "item" && bar.project ? bar.project.name : dates)}</small>
               </div>
               <div className="rv-track">
                 {end === null
-                  ? <button className={`rv-milestone is-${bar.tone}`} style={{ left: `${at(start + 0.5)}%` }} aria-label={label} title={label} disabled={!clickable} onPointerDown={event => grab(event, bar, "move")} onPointerMove={pull} onPointerUp={() => drop(bar)} onPointerCancel={() => setDrag(null)} onClick={() => press(bar)} onKeyDown={event => nudge(event, bar)} />
-                  : <button className={`rv-gantt-bar is-${bar.tone} is-${bar.kind}${at(start) < 0 ? " is-cut-start" : ""}${at(end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${Math.max(right - left, 0.6)}%` }} aria-label={label} title={label} disabled={!clickable}
+                  ? <button className={`rv-milestone is-${bar.tone}`} style={{ left: `${at(start + 0.5)}%` }} aria-label={label} disabled={!clickable} onPointerDown={event => grab(event, bar, "move")} onPointerMove={pull} onPointerUp={() => drop(bar)} onPointerCancel={() => setDrag(null)} onClick={() => press(bar)} onKeyDown={event => nudge(event, bar)} />
+                  : <button className={`rv-gantt-bar is-${bar.tone} is-${bar.kind}${at(start) < 0 ? " is-cut-start" : ""}${at(end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${Math.max(right - left, 0.6)}%` }} aria-label={label} disabled={!clickable}
                       onPointerDown={event => grab(event, bar, "move")} onPointerMove={pull} onPointerUp={() => drop(bar)} onPointerCancel={() => setDrag(null)} onClick={() => press(bar)} onKeyDown={event => nudge(event, bar)}>
                       {editing && bar.item && <><i className="rv-handle is-start" onPointerDown={event => grab(event, bar, "start")} /><i className="rv-handle is-end" onPointerDown={event => grab(event, bar, "end")} /></>}
                       <span>{dates}</span>
@@ -196,6 +221,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
       {undated > 0 && <>{undated} {undated === 1 ? "project needs" : "projects need"} a start or end date to show here. <button className="rv-text-button" onClick={() => setDating({})}>Add dates</button> </>}
       {hidden ? `${hidden} ${hidden === 1 ? "item is" : "items are"} outside these weeks.` : ""}
     </p>
+    {pointed && <RoadmapTip bar={pointed} tip={tip!} />}
     {draft && <RoadmapEditor draft={draft} groups={groups} projects={projects} onSave={save} onDelete={remove} onClose={() => setDraft(null)} />}
     {dating && <ProjectDates projects={projects} groups={groups} {...dating} onSave={saveDates} onClose={() => setDating(null)} />}
   </section>;
