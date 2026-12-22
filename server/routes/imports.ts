@@ -4,6 +4,7 @@ import multer from "multer";
 import { parse } from "csv-parse/sync";
 import { z } from "zod";
 import { db, nextIdentifier } from "../db.js";
+import { placeProjectsByName } from "../departments.js";
 import { requireRole } from "../security.js";
 import { audit, cleanText } from "../services.js";
 import type { AuthenticatedRequest } from "../types.js";
@@ -93,6 +94,7 @@ importRouter.post("/commit/:token", (req, res) => {
         `).run(nextIdentifier("PRJ"), cleanText(row.name, 200), cleanText(row.description), cleanText(row.department, 150),
           row.status, row.priority, row.due_date || null, crypto.randomBytes(18).toString("base64url"));
       }
+      placeProjectsByName();
     } else {
       for (const row of rows) {
         const project = row.project_no ? db.prepare("SELECT id FROM projects WHERE project_no = ?").get(row.project_no) as { id: number } : null;

@@ -7,11 +7,13 @@ import { requireRole } from "./security.js";
 import { malaysiaDate } from "./time.js";
 import { audit } from "./services.js";
 import type { AuthenticatedRequest } from "./types.js";
+import { departmentReport, monthlyDepartmentsRouter } from "./monthlyDepartments.js";
 import { groupLinksFor, replaceGroupLinks } from "./projectGroups.js";
 import { maxSystemLinks, parseSystemLinks, systemLinkSchema } from "./systemLinks.js";
 
 export const monthlyReviewRouter = Router();
 monthlyReviewRouter.use(requireRole("admin", "lead"));
+monthlyReviewRouter.use(monthlyDepartmentsRouter);
 monthlyReviewRouter.get("/", (req, res) => {
   const month = req.query.month ?? malaysiaDate().slice(0, 7);
   if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < "2000-01" || month > "2099-12") {
@@ -66,7 +68,7 @@ monthlyReviewRouter.get("/", (req, res) => {
     .map(group => ({ ...group, links: groupLinks.get(group.id) ?? [], project_ids: portfolio.filter(project => project.group_id === group.id).map(project => project.id) }));
   const roadmap = db.prepare(`SELECT id, title, note, start_date, end_date, state, project_id, group_id, updated_at
     FROM roadmap_items ORDER BY start_date, id`).all();
-  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups, roadmap });
+  res.json({ month, projects, currentProjects, plans, requests, requestPortfolio, portfolio, groups, roadmap, ...departmentReport(month) });
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "Enter a real date");

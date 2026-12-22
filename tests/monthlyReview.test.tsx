@@ -56,9 +56,9 @@ const type = (input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   input.dispatchEvent(new Event(input instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
 });
 
-it("shows only the four review tabs and sends old links to the tab that holds their content", async () => {
+it("shows the five review tabs and sends old links to the tab that holds their content", async () => {
   await render("plans");
-  expect([...host.querySelectorAll(".rv-tabs button")].map(tab => tab.firstChild?.textContent)).toEqual(["Progress", "Working on now", "Roadmap", "Requests"]);
+  expect([...host.querySelectorAll(".rv-tabs button")].map(tab => tab.firstChild?.textContent)).toEqual(["Digital Tree", "Progress", "Working on now", "Roadmap", "Requests"]);
   expect(host.querySelector(".rv-tabs .is-active")?.textContent).toContain("Roadmap");
   expect(host.textContent).not.toContain("All categories");
 });

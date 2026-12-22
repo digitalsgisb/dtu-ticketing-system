@@ -4,7 +4,7 @@ import { useElasticScroll } from "./useElasticScroll";
 import type { FormEvent, ReactNode } from "react";
 import { useAuth, type User } from "../auth";
 import { useI18n } from "../i18n";
-import { BellIcon, GridIcon, LinkIcon, PresentationIcon, ProjectIcon, RequestIcon, ScreenIcon, SettingsIcon, TicketIcon } from "./Icons";
+import { BellIcon, GridIcon, LinkIcon, PresentationIcon, ProjectIcon, RequestIcon, ScreenIcon, SettingsIcon, TicketIcon, TreeIcon } from "./Icons";
 import { api, json } from "../api";
 import { ErrorNotice, Modal, PasswordInput } from "./UI";
 import { showDeviceNotification, usePwa } from "../pwa";
@@ -97,6 +97,7 @@ export function Layout() {
   const items: NavItem[] = [
     ["/system-monitor", "System monitor", <ScreenIcon key="system-monitor" />],
     ["/factory-map", "3D Factory Map", <GridIcon key="factory-map" />],
+    ...(user?.role !== "member" ? [["/christmas-tree", "Christmas Tree", <TreeIcon key="christmas-tree" />] as NavItem] : []),
     ["/tickets", t("tickets"), <TicketIcon key="ticket" />],
     ...(user?.role !== "member" ? [["/requests", t("requests"), <RequestIcon key="request" />] as NavItem] : []),
     ...(user?.role !== "member" ? [["/briefing", t("briefing"), <PresentationIcon key="briefing" />] as NavItem] : []),

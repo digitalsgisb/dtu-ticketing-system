@@ -2,6 +2,7 @@ import { flattenProjectGroups, type GroupableProject } from "../projectGroups";
 import { ProjectGroupContext } from "../components/ProjectGroups";
 import { applyGroupOverrides, notify, useGroupEditing } from "../groupEditing";
 import { OwnerPicker } from "../components/OwnerPicker";
+import { DepartmentPicker } from "../components/DepartmentPicker";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, formatDate, json } from "../api";
@@ -180,7 +181,7 @@ export function ProjectDetailPage() {
     const filledLinks = draft.links.filter(link => link.title.trim() && link.url.trim());
     setData((current: any) => ({
       ...current,
-      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, owner_id: owners[0]?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners: owners.map(item => ({ id: item.id, name: item.name })), status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
+      project: { ...current.project, name: form.name, description: form.description, department_name: form.departmentName, department_id: form.departmentId, used_by: form.usedBy, owner_id: owners[0]?.id ?? null, owner_name: owners.map(item => item.name).join(", ") || null, owners: owners.map(item => ({ id: item.id, name: item.name })), status: form.status, priority: form.priority, due_date: form.dueDate || null, progress: Number(form.progress) },
       links: filledLinks.map((link, index) => ({ id: `local-${index}`, ...link }))
     }));
     setEditing(false);
@@ -417,7 +418,7 @@ ${text}` : text).slice(0, 1000) }));
 
 function EditProject({ project, users, links: projectLinks, draft, onClose, onSave }: { project: any; users: any[]; links: any[]; draft?: EditDraft; onClose: () => void; onSave: (draft: EditDraft) => void }) {
   const { t } = useI18n();
-  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentName: project.department_name, ownerIds: project.owners?.length ? project.owners.map((owner: any) => owner.id) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
+  const [form, setForm] = useState<Record<string, any>>(() => draft?.form ?? { name: project.name, description: project.description, departmentId: project.department_id ?? null, departmentName: project.department_name, usedBy: project.used_by ?? [], ownerIds: project.owners?.length ? project.owners.map((owner: any) => owner.id) : project.owner_id ? [project.owner_id] : [], status: project.status, priority: project.priority, dueDate: project.due_date || "", progress: project.progress });
   const [links, setLinks] = useState<ProjectLinkForm[]>(() => draft?.links ?? projectLinkSlots(projectLinks));
   const [error, setError] = useState("");
   const updateLink = (index: number, patch: Partial<ProjectLinkForm>) => {
@@ -432,6 +433,7 @@ function EditProject({ project, users, links: projectLinks, draft, onClose, onSa
     <label>{t("title")}<input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></label>
     <label>{t("description")}<textarea rows={4} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></label>
     <div className="form-grid">
+      <DepartmentPicker label={t("department")} value={{ departmentId: form.departmentId, departmentName: form.departmentName, usedBy: form.usedBy }} onChange={choice => setForm({ ...form, ...choice })} />
       <OwnerPicker users={users} value={form.ownerIds} onChange={ownerIds => setForm({ ...form, ownerIds })} />
       <label>{t("status")}<select value={form.status} onChange={e => {
         const status = e.target.value;

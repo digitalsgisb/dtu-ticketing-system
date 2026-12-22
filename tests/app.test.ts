@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import request from "supertest";
 import { app } from "../server/app.js";
 import { db, resetDatabaseForTests, seedDatabase } from "../server/db.js";
+import { placeProjectsByName } from "../server/departments.js";
 import { projectHandoverEmailContent, standardEmailHtml, submissionUpdateEmailContent, trackingEmailContent } from "../server/services.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -1013,6 +1014,65 @@ describe("DTU Control Centre API", () => {
       expect((await request(app).patch('/api/staff/monthly-review/category').set('Cookie', managedCookie)
         .set('x-csrf-token', managedCsrf).send({ kind: 'project', id, category: 'AI' })).status).toBe(403);
     } finally { db.prepare('DELETE FROM projects WHERE id IN (?, ?, ?)').run(id, planned, quiet); }
+  });
+
+  it("places projects on departments and keeps champions and monthly adoption for the Digital Tree", async () => {
+    const send = (method: "post" | "patch" | "put" | "delete", url: string, body: object = {}) => request(app)[method](`/api/staff${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
+    const report = async (month: string) => (await request(app).get(`/api/staff/monthly-review?month=${month}`).set("Cookie", cookie)).body;
+    const list = (await report("2026-12")).departments as { id: number; code: string; tier: number; champion_name: string | null }[];
+    expect(list.map(item => item.code)).toEqual(["PROD1", "PROD2", "MTN", "SHE", "RND", "QM", "MMD", "LOG", "HR", "ACC", "BD"]);
+    const code = (value: string) => list.find(item => item.code === value)!.id;
+
+    // Clear spellings are placed; "Production" could be either one, so it waits.
+    const typed = db.prepare("INSERT INTO projects(project_no, name, department_name, qr_token) VALUES (?, ?, ?, ?)");
+    const hra = Number(typed.run("T-HRA", "Leave board", "HRA", "t-hra").lastInsertRowid);
+    const vague = Number(typed.run("T-PROD", "Line board", "Production", "t-prod").lastInsertRowid);
+    placeProjectsByName();
+    const placed = async (id: number) => (await report("2026-12")).projectDepartments.find((item: { project_id: number }) => item.project_id === id);
+    expect(await placed(hra)).toMatchObject({ department_id: code("HR"), used_by: [] });
+    expect(await placed(vague)).toMatchObject({ department_id: null });
+    // DTU builds the projects, so it is never a project's department.
+    const own = await send("post", "/projects", { name: "Built by DTU", departmentName: "DTU" });
+    expect(await placed(own.body.id)).toMatchObject({ department_id: null });
+    const dtu = (db.prepare("SELECT id FROM departments WHERE code = 'DTU'").get() as { id: number }).id;
+    expect((await send("put", `/monthly-review/projects/${own.body.id}/department`, { departmentId: dtu })).status).toBe(400);
+    db.prepare("DELETE FROM projects WHERE id = ?").run(own.body.id);
+    expect((await send("put", `/monthly-review/projects/${vague}/department`, { departmentId: 999999 })).status).toBe(400);
+    expect((await send("put", `/monthly-review/projects/${vague}/department`, { departmentId: code("PROD1") })).status).toBe(200);
+    expect(await placed(vague)).toMatchObject({ department_id: code("PROD1") });
+
+    const created = await send("post", "/projects", { name: "Red Tag tree test", departmentId: code("SHE"), usedBy: [code("PROD1"), code("SHE")] });
+    expect(created.status).toBe(201);
+    expect(await placed(created.body.id)).toEqual({ project_id: created.body.id, department_id: code("SHE"), used_by: [code("PROD1")] });
+    expect((await send("patch", `/projects/${created.body.id}`, { usedBy: [999999] })).status).toBe(400);
+    await send("patch", `/projects/${created.body.id}`, { progress: 40 });
+    expect(await placed(created.body.id)).toMatchObject({ department_id: code("SHE"), used_by: [code("PROD1")] });
+
+    const adoption = (body: object) => send("put", "/monthly-review/adoption", { projectId: created.body.id, departmentId: code("PROD1"), ...body });
+    expect((await adoption({ month: "2026-10", activeUsers: 5, targetUsers: 25 })).status).toBe(200);
+    expect((await adoption({ month: "2026-12", activeUsers: 18, targetUsers: 25 })).status).toBe(200);
+    expect((await adoption({ month: "2026-12", activeUsers: 18, targetUsers: 0 })).status).toBe(400);
+    expect((await adoption({ departmentId: code("HR"), month: "2026-12", activeUsers: 1, targetUsers: 2 })).status).toBe(404);
+    expect((await report("2026-09")).adoption).toEqual([]);
+    expect((await report("2026-11")).adoption).toMatchObject([{ month: "2026-10", active_users: 5, previous_active: null }]);
+    expect((await report("2026-12")).adoption).toMatchObject([{ month: "2026-12", active_users: 18, target_users: 25, previous_active: 5, previous_target: 25 }]);
+    await adoption({ month: "2026-12", activeUsers: 0, targetUsers: null });
+    expect((await report("2026-12")).adoption).toEqual([]);
+
+    const photo = () => request(app).put(`/api/staff/monthly-review/departments/${code("QM")}/photo`).set("Cookie", cookie).set("x-csrf-token", csrf);
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(24)]);
+    expect((await photo().attach("photo", png, "me.png")).status).toBe(400);
+    expect((await send("patch", `/monthly-review/departments/${code("QM")}`, { championName: " Aina " })).body).toMatchObject({ champion_name: "Aina", champion_photo: null });
+    expect((await photo().attach("photo", Buffer.from("not a picture"), "me.png")).status).toBe(400);
+    expect((await photo().attach("photo", png, "me.png")).body.champion_photo).toHaveLength(8);
+    expect((await request(app).get(`/api/staff/monthly-review/departments/${code("QM")}/photo`).set("Cookie", cookie)).headers["content-type"]).toContain("image/png");
+    expect((await send("patch", `/monthly-review/departments/${code("QM")}`, { championName: "" })).body).toMatchObject({ champion_name: null, champion_photo: null });
+    expect((await request(app).get(`/api/staff/monthly-review/departments/${code("QM")}/photo`).set("Cookie", cookie)).status).toBe(404);
+
+    // Restarting never duplicates a department or moves one.
+    await seedDatabase();
+    expect((await report("2026-12")).departments).toHaveLength(11);
+    db.prepare("DELETE FROM projects WHERE id IN (?, ?, ?)").run(hra, vague, created.body.id);
   });
 
   it("saves roadmap items for the monthly review, checks their dates and links, and keeps them to admins and leads", async () => {

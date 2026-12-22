@@ -29,6 +29,7 @@ import "./pages/dashboard-welcome.css";
 import "./pages/system-monitor.css";
 import "./pages/project-detail.css";
 const MonthlyReviewPage = React.lazy(() => import("./pages/MonthlyReview").then(module => ({ default: module.MonthlyReviewPage })));
+const ChristmasTreePage = React.lazy(() => import("./pages/ChristmasTree").then(module => ({ default: module.ChristmasTreePage })));
 const FactoryMapPage = React.lazy(() => import("./pages/FactoryMap").then(module => ({ default: module.FactoryMapPage })));
 
 function Protected() {
@@ -76,6 +77,7 @@ function App() {
       <Route path="tickets" element={<TicketsPage />} />
       <Route path="tickets/:id" element={<TicketDetailPage />} />
       <Route element={<LeadProtected />}>
+        <Route path="christmas-tree" element={<React.Suspense fallback={<Loading />}><ChristmasTreePage /></React.Suspense>} />
         <Route path="monthly-review" element={<React.Suspense fallback={<Loading />}><MonthlyReviewPage /></React.Suspense>} />
         <Route path="requests" element={<RequestsPage />} />
         <Route path="requests/:id" element={<RequestDetailPage />} />

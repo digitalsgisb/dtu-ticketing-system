@@ -137,6 +137,7 @@ it("puts a new project on screen before the server confirms it", async () => {
   const defaults = vi.mocked(api).getMockImplementation()!;
   vi.mocked(api).mockImplementation(async (url, options) => {
     if (options?.method === "POST") { await created; return { id: 99 }; }
+    if (url === "/api/staff/departments") return [{ id: 7, name: "Logistics" }];
     return defaults(url, options);
   });
   vi.resetModules();
@@ -144,16 +145,16 @@ it("puts a new project on screen before the server confirms it", async () => {
   await act(async () => root.render(<MemoryRouter><AdminProjects /></MemoryRouter>));
   await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("newProject"))!.click());
   const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
-  const [name, department] = [...dialog.querySelectorAll("input")];
+  const name = dialog.querySelector("input")!, department = dialog.querySelector("select")!;
   await act(async () => {
-    for (const [input, value] of [[name, "Forklift tracker"], [department, "Logistic"]] as const) {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Forklift tracker");
+    name.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  await act(async () => { department.value = "7"; department.dispatchEvent(new Event("change", { bubbles: true })); });
   await act(async () => (dialog.querySelector("form") as HTMLFormElement).requestSubmit());
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(host.querySelector(".project-card.is-pending")?.textContent).toContain("Forklift tracker");
+  expect(JSON.parse(String(vi.mocked(api).mock.calls.find(call => call[1]?.method === "POST")![1]!.body))).toMatchObject({ departmentId: 7, departmentName: "Logistics", usedBy: [] });
   await act(async () => { finish(); await created; });
   await act(async () => undefined);
   expect(host.querySelector(".project-card.is-pending")).toBeNull();
