@@ -74,6 +74,21 @@ it("opens on the organisation chart and moves between departments with the keybo
   await press("Escape"); expect(screen()).toBe("");
 });
 
+it("frames the projects of one portfolio together and still shows each one", async () => {
+  const members = [item(5, "Station 1", 100, "completed"), item(6, "Station 2", 40), item(7, "Checklist", 50)].map((entry, index) => ({ ...entry, group_id: index < 2 ? 8 : 9 }));
+  projects.push(...members); tree.projectDepartments.push(...members.map(entry => ({ project_id: entry.id, department_id: 1, used_by: [] }))); saved = structuredClone(tree);
+  const groups = [{ id: 8, name: "RFID", project_ids: [5, 6], links: [] }, { id: 9, name: "Safety", project_ids: [7], links: [] }];
+  vi.mocked(api).mockImplementation(async () => structuredClone({ month: "2026-12", projects, currentProjects: [], portfolio: [], plans: [], requests: [], groups, roadmap: [], ...saved }));
+  try {
+    await render();
+    // A portfolio with one project here needs no frame.
+    const walls = [...host.querySelector(".oc-projects")!.querySelectorAll("ol")];
+    expect(walls.map(wall => [wall.getAttribute("aria-label"), wall.querySelectorAll("li").length])).toEqual([[null, 3], ["RFID", 2]]);
+    await act(async () => walls[1].querySelector("button")!.focus());
+    expect(host.querySelector(".oc-tip")!.textContent).toBe("Station 2In Progress, 40%RFID: 1 of 2 done");
+  } finally { projects.splice(-3); tree.projectDepartments.splice(-3); }
+});
+
 it("marks completed work with a tick and monitored work with a tick on a screen", async () => {
   const finished = [item(5, "Label", 100, "completed"), item(6, "Scale", 100, "complete_monitoring"), item(7, "Gate", 100, "complete_monitoring")];
   projects.push(...finished); tree.projectDepartments.push(...finished.map(entry => ({ project_id: entry.id, department_id: 3, used_by: [] }))); saved = structuredClone(tree);

@@ -502,6 +502,13 @@ db.exec("CREATE INDEX IF NOT EXISTS idx_project_owners_user ON project_owners(us
 db.exec(`INSERT OR IGNORE INTO project_owners(project_id, user_id, sort_order)
   SELECT p.id, p.owner_id, -1 FROM projects p WHERE p.owner_id IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM project_owners po WHERE po.project_id = p.id AND po.user_id = p.owner_id)`);
+// Owners without an account, such as the employee who built a system for their own department.
+db.exec(`CREATE TABLE IF NOT EXISTS project_owner_names (
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  name TEXT NOT NULL COLLATE NOCASE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (project_id, name)
+)`);
 // Roadmap items shown on the Monthly review timeline; typed by hand, optionally linked to a project or a portfolio.
 db.exec(`CREATE TABLE IF NOT EXISTS roadmap_items (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -561,14 +568,6 @@ db.exec(`CREATE TABLE IF NOT EXISTS attention_notes (
   updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (project_id, month)
-)`);
-db.exec(`CREATE TABLE IF NOT EXISTS monthly_highlights (
-  month TEXT NOT NULL,
-  kind TEXT NOT NULL CHECK(kind IN ('wins','concerns')),
-  items TEXT NOT NULL,
-  updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (month, kind)
 )`);
 db.exec(`CREATE TABLE IF NOT EXISTS project_group_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -682,7 +681,7 @@ export async function seedDatabase() {
 export function resetDatabaseForTests() {
   if (process.env.NODE_ENV !== "test") return;
   for (const table of [
-    "attention_items", "attention_notes", "monthly_highlights", "project_adoption", "project_departments", "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
+    "attention_items", "attention_notes", "project_adoption", "project_departments", "roadmap_items", "showcase_story_images", "showcase_project_gallery", "showcase_projects", "showcase_settings", "project_handovers", "project_update_images", "project_updates", "project_links", "attachments", "comments", "notifications", "audit_events", "public_tracking_tokens",
     "dtu_logs", "push_subscriptions", "work_item_assignees", "work_items", "projects", "project_group_links", "project_groups", "project_requests", "sessions", "login_attempts",
     "import_batches", "users", "departments", "counters"
   ]) {

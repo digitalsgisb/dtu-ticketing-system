@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../src/api";
 import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
-import { flagProjects, healthOf, reviewDay, suggestWins } from "../src/pages/review/attention";
+import { flagProjects, healthOf, reviewDay } from "../src/pages/review/attention";
 import { toDay } from "../src/pages/review/model";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
@@ -44,18 +44,13 @@ it("flags projects that need help, most urgent first", () => {
   expect(flags[2].note?.need).toBe("Server");
 });
 
-it("suggests finished projects before the biggest gains", () => {
-  const wins = suggestWins([make(1, "Small", { baseline_progress: 45 }), make(2, "Big", { baseline_progress: 10 }), make(3, "Ended", { status: "completed", progress: 100, baseline_progress: 95, baseline_status: "in_progress" }), make(4, "Long done", { status: "completed", progress: 100, baseline_progress: 100, baseline_status: "completed" })]);
-  expect(wins.map(win => win.text)).toEqual(["Ended is finished", "Big went from 10% to 50%", "Small went from 45% to 50%"]);
-});
-
 let root: Root, host: HTMLDivElement, server: any, refuse: string | null;
 const sent = () => vi.mocked(api).mock.calls.filter(call => call[1]).map(call => [(call[1] as RequestInit).method, String(call[0]).replace("/api/staff/monthly-review", ""), JSON.parse(String((call[1] as RequestInit).body ?? "null"))]);
 beforeEach(() => {
   vi.stubGlobal("React", React); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
   const projects = [make(1, "Red Tag", { status: "on_hold", owner_name: "Farid" }), make(2, "Andon", { baseline_progress: 20 })];
   refuse = null;
-  server = { month: "2026-05", projects, portfolio: projects, currentProjects: projects, plans: [], requests: [], groups: [], roadmap: [], attention: [{ id: 4, kind: "issue", need: "Weak Wi-Fi", project_id: 2, owner_name: "IT", due_date: "2026-05-02" }], attentionNotes: [], highlights: { wins: null, concerns: null } };
+  server = { month: "2026-05", projects, portfolio: projects, currentProjects: projects, plans: [], requests: [], groups: [], roadmap: [], attention: [{ id: 4, kind: "issue", need: "Weak Wi-Fi", project_id: 2, owner_name: "IT", due_date: "2026-05-02" }], attentionNotes: [] };
   vi.mocked(api).mockReset().mockImplementation(async (url: string, options?: RequestInit) => { if (!options) return structuredClone(server); if (refuse) throw new Error(refuse); return {}; });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
@@ -99,17 +94,7 @@ it("keeps what a flagged project needs", async () => {
   expect(host.textContent).toContain("Safety to sign offFarid");
 });
 
-it("suggests wins and concerns in the Progress banner and keeps edits", async () => {
+it("compares progress with the plan in the Progress tab", async () => {
   await render("progress");
-  const list = (kind: string) => [...host.querySelectorAll(`.rv-highlights .is-${kind} li`)].map(item => item.textContent);
-  expect(list("wins")).toEqual(["Andon went from 20% to 50%"]);
-  expect(list("concerns")).toEqual(["Weak Wi-Fi", "Red Tag: on hold"]);
   expect([...host.querySelectorAll(".rv-plan")].map(item => item.textContent)).toEqual(expect.arrayContaining(["On hold", "No dates"]));
-  await click("Edit");
-  await type("Win 1", "Andon doubled in a month");
-  server.highlights.wins = [{ text: "Andon doubled in a month", projectId: 2 }];
-  await act(async () => document.querySelector<HTMLFormElement>("[role=dialog] form")!.requestSubmit()); await flush();
-  expect(sent()).toEqual([["PUT", "/highlights", { month: "2026-05", wins: [{ text: "Andon doubled in a month", projectId: 2 }], concerns: null }]]);
-  expect(list("wins")).toEqual(["Andon doubled in a month"]);
-  expect(list("concerns")).toHaveLength(2);
 });

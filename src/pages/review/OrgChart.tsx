@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { humanize } from "../../api";
 import { CrownIcon, DepartmentIcon, DoneIcon } from "./departmentIcons";
-import { byDivision, shortName, type Branch } from "./departments";
+import { byDivision, clusters, shortName, type Branch } from "./departments";
 
 type Line = { id: number; path: string };
 const spoken = ({ department, projects }: Branch) => `${department.name}, ${projects.length} ${projects.length === 1 ? "project" : "projects"}, ${department.champion_name ? `champion ${department.champion_name}` : "no champion yet"}`;
@@ -10,15 +10,17 @@ const detail = (item: Branch["projects"][number]["item"]) => `${humanize(item.st
 
 /**
  * The company's organisation chart, with a wall of blocks under each department: one per project, in its status
- * colour, so a busy department shows at a glance. Pointing at a block names the project. Opening a department slides the chart to keep it beside the screen.
+ * colour, so a busy department shows at a glance. Projects of one portfolio share a frame. Pointing at a block names the project. Opening a department slides the chart to keep it beside the screen.
  */
-export function OrgChart({ branches, selectedId, register, onPick, onOpenProject }: { branches: Branch[]; selectedId: number | null; register: (id: number, element: HTMLElement | null) => void; onPick: (id: number) => void; onOpenProject: (id: number, order: number[]) => void }) {
+export function OrgChart({ branches, portfolios, selectedId, register, onPick, onOpenProject }: { branches: Branch[]; portfolios: { id: number; name: string }[]; selectedId: number | null; register: (id: number, element: HTMLElement | null) => void; onPick: (id: number) => void; onOpenProject: (id: number, order: number[]) => void }) {
   const chart = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [shift, setShift] = useState(0);
   const divisions = useMemo(() => byDivision(branches), [branches]);
-  const [tip, setTip] = useState<{ name: string; detail: string; side: CSSProperties; y: number } | null>(null);
-  const rows = Math.max(1, ...branches.map(branch => Math.ceil(branch.projects.length / 2)));
+  const [tip, setTip] = useState<{ name: string; detail: string; portfolio: string; side: CSSProperties; y: number } | null>(null);
+  const walls = useMemo(() => new Map(branches.map(branch => [branch.department.id, clusters(branch.projects, portfolios)])), [branches, portfolios]);
+  // The tallest wall sets the size of every block; a frame takes about a third of a row on top of its own.
+  const rows = Math.max(1, ...[...walls.values()].map(wall => wall.reduce((sum, { portfolio, projects }) => sum + Math.ceil(projects.length / 2) + (portfolio ? .35 : 0), 0)));
   const shape = divisions.map(division => division.branches.map(branch => branch.department.id).join()).join("|");
 
   // Lines are measured from the boxes, so they always meet them whatever the size of the screen.
@@ -49,11 +51,11 @@ export function OrgChart({ branches, selectedId, register, onPick, onOpenProject
     return () => observer?.disconnect();
   }, [shape, selectedId]);
 
-  const point = (block: HTMLElement, name = "", detail = "") => {
+  const point = (block: HTMLElement, name = "", detail = "", portfolio = "") => {
     const host = chart.current!.getBoundingClientRect(), at = block.getBoundingClientRect();
     // The label opens towards the middle of the chart, so it never runs off either side.
     const fromLeft = at.left - host.left < host.width / 2;
-    setTip({ name, detail, side: fromLeft ? { left: at.left - host.left } : { right: host.right - at.right }, y: at.top - host.top });
+    setTip({ name, detail, portfolio, side: fromLeft ? { left: at.left - host.left } : { right: host.right - at.right }, y: at.top - host.top });
   };
 
   let order = 0;
@@ -66,20 +68,23 @@ export function OrgChart({ branches, selectedId, register, onPick, onOpenProject
     <div className="oc-divisions">{divisions.map(division => <section key={division.name || "direct"} className={`oc-division${selectedId !== null && !division.branches.some(branch => branch.department.id === selectedId) ? " is-faded" : ""}`} aria-label={division.name || "Other departments"} style={{ flexGrow: division.branches.length }}>
       <div className={`oc-head${division.name ? "" : " is-line"}`}>{division.name}</div>
       <ul>{division.branches.map(branch => {
-        const { department, projects } = branch, at = order++;
+        const { department, projects } = branch, at = order++, wall = walls.get(department.id)!, inOrder = wall.flatMap(entry => entry.projects);
         return <li key={department.id} className={selectedId === null || selectedId === department.id ? "" : "is-faded"} style={{ "--at": at } as CSSProperties}>
           <button type="button" ref={element => register(department.id, element)} data-id={department.id} className={`oc-card${projects.length ? "" : " is-bare"}${selectedId === department.id ? " is-open" : ""}`} aria-label={spoken(branch)} aria-expanded={selectedId === department.id} onClick={() => onPick(department.id)}>
             <span className={`oc-icon${department.champion_name ? " has-champion" : ""}`}>{department.champion_name && <CrownIcon />}<DepartmentIcon code={department.code} /></span>
             <span className="oc-name">{shortName(department)}</span>
             <span className="oc-count">{projects.length ? <><b>{projects.length}</b> {projects.length === 1 ? "project" : "projects"}</> : "None yet"}</span>
           </button>
-          {projects.length > 0 && <ol className="oc-projects">{projects.map(({ item, tone }, index) => <li key={item.id} style={{ "--row": index } as CSSProperties}>
+          {projects.length > 0 && <div className="oc-projects">{wall.map(({ portfolio, projects: members, done }) => <ol key={portfolio ?? ""} className={portfolio ? "is-framed" : undefined} aria-label={portfolio ?? undefined}>{members.map(project => {
+            const { item, tone } = project, show = (block: HTMLElement) => point(block, item.name, detail(item), portfolio ? `${portfolio}: ${done} of ${members.length} done` : "");
+            return <li key={item.id} style={{ "--row": inOrder.indexOf(project) } as CSSProperties}>
             <button type="button" className={`is-${tone}`} aria-label={`${item.name}, ${detail(item)}`}
-              onMouseEnter={event => point(event.currentTarget, item.name, detail(item))} onMouseLeave={() => setTip(null)} onFocus={event => point(event.currentTarget, item.name, detail(item))} onBlur={() => setTip(null)}
-              onClick={() => { setTip(null); onOpenProject(item.id, projects.map(project => project.item.id)); }}>{tone === "done" && <DoneIcon monitoring={item.status === "complete_monitoring"} />}</button></li>)}</ol>}
+              onMouseEnter={event => show(event.currentTarget)} onMouseLeave={() => setTip(null)} onFocus={event => show(event.currentTarget)} onBlur={() => setTip(null)}
+              onClick={() => { setTip(null); onOpenProject(item.id, inOrder.map(entry => entry.item.id)); }}>{tone === "done" && <DoneIcon monitoring={item.status === "complete_monitoring"} />}</button></li>;
+          })}</ol>)}</div>}
         </li>;
       })}</ul>
     </section>)}</div>
-    {tip && <div className="oc-tip" aria-hidden="true" style={{ ...tip.side, top: tip.y }}><strong>{tip.name}</strong><span>{tip.detail}</span></div>}
+    {tip && <div className="oc-tip" aria-hidden="true" style={{ ...tip.side, top: tip.y }}><strong>{tip.name}</strong><span>{tip.detail}</span>{tip.portfolio && <span className="oc-tip-portfolio">{tip.portfolio}</span>}</div>}
   </div>;
 }

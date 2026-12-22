@@ -4,9 +4,7 @@ import { change, statusTone, toDay, todayDay } from "./model";
 
 export type AttentionItem = { id: number; kind: "issue" | "decision"; need: string; project_id: number | null; owner_name: string; due_date: string | null; pending?: boolean };
 export type AttentionNote = { project_id: number; need: string; owner_name: string; due_date: string | null };
-export type Highlight = { text: string; projectId: number | null };
-export type Highlights = { wins: Highlight[] | null; concerns: Highlight[] | null };
-export type AttentionData = { attention: AttentionItem[]; attentionNotes: AttentionNote[]; highlights: Highlights };
+export type AttentionData = { attention: AttentionItem[]; attentionNotes: AttentionNote[] };
 
 /** Amber from 10 points behind plan, red above 25. */
 export const amberBehind = 10, redBehind = 25;
@@ -74,16 +72,5 @@ export function flagProjects(items: Item[], adoption: Adoption[], notes: Attenti
     .map(({ health: _health, ...flag }) => flag);
 }
 
-/** Projects finished this month first, then the biggest gains. */
-export function suggestWins(items: Item[]): Highlight[] {
-  const live = items.filter(item => item.status !== "cancelled");
-  const finished = live.filter(item => statusTone(item.status) === "done" && item.baseline_status && statusTone(item.baseline_status) !== "done");
-  const gained = live.filter(item => !finished.includes(item) && (change(item) ?? 0) > 0).sort((a, b) => change(b)! - change(a)! || (a.name ?? "").localeCompare(b.name ?? ""));
-  return [...finished.map(item => ({ text: `${item.name} is finished`, projectId: item.id })), ...gained.map(item => ({ text: `${item.name} went from ${item.baseline_progress}% to ${item.progress}%`, projectId: item.id }))];
-}
-/** Decisions, then issues, then flagged projects: the order of the Needs attention tab. */
-export function suggestConcerns(items: AttentionItem[], flags: Flag[]): Highlight[] {
-  return [...sortItems(items).map(item => ({ text: item.need.slice(0, 160), projectId: item.project_id })),
-    ...flags.map(flag => ({ text: `${flag.item.name}: ${lower(flag.reasons[0])}`.slice(0, 160), projectId: flag.item.id }))];
-}
+/** Decisions first, then by due date. */
 export const sortItems = (items: AttentionItem[]) => [...items].sort((a, b) => Number(b.kind === "decision") - Number(a.kind === "decision") || (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") || a.id - b.id);

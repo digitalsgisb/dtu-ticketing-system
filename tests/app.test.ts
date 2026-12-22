@@ -817,6 +817,25 @@ describe("DTU Control Centre API", () => {
     expect(unknown.status).toBe(400);
   });
 
+  it("lets an owner be just a name, next to staff owners", async () => {
+    const send = (method: "post" | "patch", url: string, body: object) => request(app)[method](`/api/staff/projects${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
+    const created = await send("post", "", { name: "Built by its champion", departmentName: "HR", owners: ["  Cik   Adnan ", managedUserId, "cik adnan"] });
+    expect(created.status).toBe(201);
+    const project = async () => (await request(app).get(`/api/staff/projects/${created.body.id}`).set("Cookie", cookie)).body.project;
+    expect(await project()).toMatchObject({ owner_id: managedUserId, owners: [{ id: null, name: "Cik Adnan" }, { id: managedUserId }] });
+    expect((await project()).owner_name).toMatch(/^Cik Adnan, Managed/);
+    const listed = (await request(app).get("/api/staff/projects").set("Cookie", cookie)).body.find((item: { id: number }) => item.id === created.body.id);
+    expect(listed.team).toEqual(expect.arrayContaining([{ id: "Cik Adnan", name: "Cik Adnan", owner: true }]));
+
+    // Other edits leave the owners alone; a name can also be the only owner.
+    await send("patch", `/${created.body.id}`, { priority: "high" });
+    expect((await project()).owners).toHaveLength(2);
+    expect((await send("patch", `/${created.body.id}`, { owners: ["Puan Siti"] })).status).toBe(200);
+    expect(await project()).toMatchObject({ owner_id: null, owner_name: "Puan Siti", owners: [{ id: null, name: "Puan Siti" }] });
+    expect((await send("patch", `/${created.body.id}`, { owners: [" "] })).status).toBe(400);
+    expect((await send("patch", `/${created.body.id}`, { owners: ["Puan Siti", 987654] })).status).toBe(400);
+  });
+
   it("keeps a per-project DTU log that feeds the next progress update", async () => {
     const created = await request(app).post("/api/staff/projects")
       .set("Cookie", cookie).set("x-csrf-token", csrf)
@@ -1091,7 +1110,7 @@ describe("DTU Control Centre API", () => {
     db.prepare("DELETE FROM projects WHERE id IN (?, ?, ?)").run(hra, vague, created.body.id);
   });
 
-  it("keeps issues, decisions, project notes and highlights by month for the Needs attention tab", async () => {
+  it("keeps issues, decisions and project notes by month for the Needs attention tab", async () => {
     const send = (method: "post" | "patch" | "put" | "delete", url: string, body: object = {}) => request(app)[method](`/api/staff/monthly-review${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
     const report = async (month: string) => (await request(app).get(`/api/staff/monthly-review?month=${month}`).set("Cookie", cookie)).body;
     expect((await request(app).post("/api/staff/monthly-review/attention").send({})).status).toBe(401);
@@ -1119,12 +1138,6 @@ describe("DTU Control Centre API", () => {
     expect((await report("2026-12")).attentionNotes).toEqual([]);
     expect((await report("2026-11")).attentionNotes).toHaveLength(1);
 
-    expect((await report("2026-12")).highlights).toEqual({ wins: null, concerns: null });
-    const wins = [{ text: "Leave board is live", projectId: null }];
-    expect((await send("put", "/highlights", { month: "2026-12", wins })).body).toEqual({ wins, concerns: null });
-    expect((await send("put", "/highlights", { month: "2026-12", concerns: [] })).body).toEqual({ wins, concerns: [] });
-    expect((await send("put", "/highlights", { month: "2026-12", wins: null, concerns: null })).body).toEqual({ wins: null, concerns: null });
-    expect((await send("put", "/highlights", { month: "2026-12", wins: [1, 2, 3, 4].map(text => ({ text: String(text) })) })).status).toBe(400);
   });
 
   it("saves roadmap items for the monthly review, checks their dates and links, and keeps them to admins and leads", async () => {
