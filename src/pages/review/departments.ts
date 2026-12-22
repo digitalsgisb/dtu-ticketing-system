@@ -15,7 +15,7 @@ export const shortName = (department: Department) => shortNames[department.code]
 
 /** The company's own organisation chart. Departments not listed here report straight to the top, without a division. */
 const divisionList = [
-  { name: "Manufacturing", codes: ["PROD1", "PROD2", "SHE", "MTN"] },
+  { name: "Manufacturing", codes: ["PROD1", "PROD2", "SHE", "MTN", "DTU"] },
   { name: "Technical", codes: ["RND", "QM"] },
   { name: "MM & Logistics", codes: ["MMD", "LOG"] }
 ];

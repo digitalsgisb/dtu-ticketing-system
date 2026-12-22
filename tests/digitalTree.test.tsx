@@ -59,6 +59,11 @@ it("opens on the organisation chart and moves between departments with the keybo
   expect([...host.querySelectorAll(".oc-division")].map(group => [group.querySelector(".oc-head")!.textContent, [...group.querySelectorAll(".oc-name")].map(name => name.textContent)])).toEqual([["Manufacturing", ["Production 1", "SHE"]], ["", ["BD"]]]);
   expect([...host.querySelectorAll(".oc-division > ul > li")].map(entry => entry.querySelectorAll(".oc-projects li").length)).toEqual([2, 1, 0]);
   expect(host.querySelector(".oc-card.is-bare")!.textContent).toBe("BDNone yet");
+  // Blocks carry no name; pointing at one shows it, and only a department with a champion wears a crown.
+  const block = host.querySelector<HTMLElement>(".oc-projects button")!;
+  expect(block.textContent).toBe(""); expect(host.querySelectorAll(".oc .dt-crown")).toHaveLength(1);
+  await act(async () => block.focus()); expect(host.querySelector(".oc-tip")!.textContent).toBe("OEEIn Progress, 60%");
+  await act(async () => block.blur()); expect(host.querySelector(".oc-tip")).toBeNull();
   await click("Production 1");
   expect(screen()).toContain("No champion yet"); expect(screen()).toContain("18 of 24 users (75%)"); expect(screen()).toContain("Shared by SHE"); expect(screen()).toContain("OEE news");
   await press("ArrowRight"); expect(screen()).toContain("Sara");

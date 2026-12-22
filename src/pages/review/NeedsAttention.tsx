@@ -86,7 +86,7 @@ function AttentionEditor({ draft: start, projects, onSave, onSolve, onRemove, on
     <form className="form-stack rv-editor" onSubmit={(event: FormEvent) => { event.preventDefault(); onSave(draft); }}>
       {draft.flag ? <p className="rv-editor-hint">{reasonText(draft.flag)}</p>
         : <label>Type<select value={draft.kind} onChange={event => set({ kind: event.target.value as Draft["kind"] })}><option value="decision">Decision needed</option><option value="issue">Issue</option></select></label>}
-      <label>What do you need?<input required={!draft.flag} autoFocus maxLength={300} value={draft.need} onChange={event => set({ need: event.target.value })} placeholder="e.g. Approve 5 tablets for Production 2" /></label>
+      <label>What do you need?<input required={!draft.flag} autoFocus maxLength={300} value={draft.need} onChange={event => set({ need: event.target.value })} placeholder="e.g. Approve 5 tablets for Conversion" /></label>
       {!draft.flag && <label>Project<select value={draft.project} onChange={event => set({ project: event.target.value })}><option value="">None</option>{live.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>}
       <div className="rv-editor-dates">
         <label>Owner<input maxLength={120} value={draft.owner} onChange={event => set({ owner: event.target.value })} placeholder={draft.flag?.item.owner_name || "Who will sort it out"} /></label>

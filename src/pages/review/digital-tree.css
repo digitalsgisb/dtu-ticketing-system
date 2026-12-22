@@ -155,28 +155,32 @@
 .oc-count { font-size: clamp(12px, .92cqw, 15px); color: #cfe6e8; white-space: nowrap; }
 .oc-count b { font-size: 1.5em; color: #fff; }
 .is-bare .oc-count { line-height: 1.85; color: inherit; }
-.oc-projects { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
-.oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .05s) backwards; }
-.oc-projects button { display: block; width: 100%; height: clamp(27px, calc((100vh - 745px) / var(--longest) - 4px), 36px); padding: 0 9px; border: 0; border-radius: 6px; background: var(--tone); color: #fff; font: inherit; font-size: clamp(12px, .85cqw, 14px); font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: filter .2s var(--ease); }
-.oc-projects button:hover { filter: brightness(1.16); }
+.oc-projects { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 9px 0 0; padding: 0; list-style: none; }
+.oc-projects li { animation: oc-in .4s var(--ease) calc(.6s + var(--row) * .04s) backwards; }
+.oc-projects button { display: block; width: 100%; height: clamp(26px, calc((100vh - 745px) / var(--rows) - 5px), 46px); padding: 0; border: 0; border-radius: 7px; background: var(--tone); cursor: pointer; transition: filter .2s var(--ease); }
+.oc-projects button:hover { filter: brightness(1.22); }
+.oc-tip { position: absolute; z-index: 3; display: grid; gap: 2px; width: max-content; max-width: min(300px, 100%); padding: 9px 14px; border-radius: 10px; background: #fff; color: #0a2940; font-size: 16px; line-height: 1.3; box-shadow: 0 12px 28px rgba(3, 32, 42, .4); pointer-events: none; transform: translateY(calc(-100% - 8px)); }
+.oc-tip span { font-size: 14px; color: #47616f; }
+@media (hover: none) { .oc-tip { display: none; } }
+.rv.is-presenting .dt-unplaced { display: none; }
 
 /* Short screens, such as a laptop: tighten everything so the chart still fits. */
 @media (max-height: 860px) and (min-width: 761px) {
   .dt-stage.is-chart { padding-top: 16px; padding-bottom: 12px; } .oc { margin-top: 4px; } .oc-root { padding-block: 5px; font-size: 17px; } .oc-root img { width: 30px; height: 30px; }
   .oc-divisions { margin-top: 26px; } .oc-head { min-height: 32px; font-size: 15px; } .oc-division > ul { margin-top: 26px; }
   .oc-card { padding: 13px 3px 6px; gap: 0; } .oc-icon { width: 32px; height: 28px; } .oc-icon .dt-icon { width: 26px; height: 26px; }
-  .oc-projects { gap: 3px; margin-top: 6px; } .oc-projects button { height: clamp(21px, calc((100vh - 580px) / var(--longest) - 3px), 32px); font-size: 12px; }
+  .oc-projects { gap: 4px; margin-top: 7px; } .oc-projects button { height: clamp(20px, calc((100vh - 580px) / var(--rows) - 4px), 38px); }
   .is-chart .dt-foot { margin-top: 8px; min-height: 0; }
 }
 
-/* Not enough room for eleven columns: divisions stack, and the blocks lose their names. */
-@container (max-width: 1090px) {
+/* Not enough room for twelve columns: divisions stack, with smaller blocks. */
+@container (max-width: 1080px) {
   .oc { transform: none !important; margin-top: 18px; } .oc-lines { display: none; }
   .oc-divisions { flex-direction: column; gap: 20px; margin-top: 18px; align-items: stretch; } .oc-division { flex: none; align-items: stretch; }
   .oc-head { justify-self: start; align-self: flex-start; min-height: 34px; font-size: 16px; } .oc-head.is-line { display: none; }
   .oc-division > ul { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin-top: 10px; }
   .oc-name { font-size: 16px; } .oc-count { font-size: 14px; }
-  .oc-projects { grid-template-columns: repeat(6, 1fr); } .oc-projects button { height: 14px; padding: 0; border-radius: 4px; text-indent: -999px; }
+  .oc-projects { grid-template-columns: repeat(6, 1fr); } .oc-projects button { height: 16px; border-radius: 4px; }
 }
 @media (max-width: 760px) {
   .dt-stage.is-chart { min-height: 0; padding: 22px 16px 18px; border-radius: 18px; }

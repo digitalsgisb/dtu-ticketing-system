@@ -1020,7 +1020,7 @@ describe("DTU Control Centre API", () => {
     const send = (method: "post" | "patch" | "put" | "delete", url: string, body: object = {}) => request(app)[method](`/api/staff${url}`).set("Cookie", cookie).set("x-csrf-token", csrf).send(body);
     const report = async (month: string) => (await request(app).get(`/api/staff/monthly-review?month=${month}`).set("Cookie", cookie)).body;
     const list = (await report("2026-12")).departments as { id: number; code: string; tier: number; champion_name: string | null }[];
-    expect(list.map(item => item.code)).toEqual(["PROD1", "PROD2", "MTN", "SHE", "RND", "QM", "MMD", "LOG", "HR", "ACC", "BD"]);
+    expect(list.map(item => item.code)).toEqual(["PROD1", "PROD2", "MTN", "SHE", "DTU", "RND", "QM", "MMD", "LOG", "HR", "ACC", "BD"]);
     const code = (value: string) => list.find(item => item.code === value)!.id;
 
     // Clear spellings are placed; "Production" could be either one, so it waits.
@@ -1031,11 +1031,14 @@ describe("DTU Control Centre API", () => {
     const placed = async (id: number) => (await report("2026-12")).projectDepartments.find((item: { project_id: number }) => item.project_id === id);
     expect(await placed(hra)).toMatchObject({ department_id: code("HR"), used_by: [] });
     expect(await placed(vague)).toMatchObject({ department_id: null });
-    // DTU builds the projects, so it is never a project's department.
+    // DTU has a place for its own tools, also in a database where it had been taken off the tree.
+    db.prepare("UPDATE departments SET tree_tier = 0 WHERE code = 'DTU'").run();
     const own = await send("post", "/projects", { name: "Built by DTU", departmentName: "DTU" });
     expect(await placed(own.body.id)).toMatchObject({ department_id: null });
+    await seedDatabase(); placeProjectsByName();
     const dtu = (db.prepare("SELECT id FROM departments WHERE code = 'DTU'").get() as { id: number }).id;
-    expect((await send("put", `/monthly-review/projects/${own.body.id}/department`, { departmentId: dtu })).status).toBe(400);
+    expect((await send("put", `/monthly-review/projects/${own.body.id}/department`, { departmentId: dtu })).status).toBe(200);
+    expect(await placed(own.body.id)).toMatchObject({ department_id: dtu });
     db.prepare("DELETE FROM projects WHERE id = ?").run(own.body.id);
     expect((await send("put", `/monthly-review/projects/${vague}/department`, { departmentId: 999999 })).status).toBe(400);
     expect((await send("put", `/monthly-review/projects/${vague}/department`, { departmentId: code("PROD1") })).status).toBe(200);
@@ -1076,9 +1079,15 @@ describe("DTU Control Centre API", () => {
     expect(await placed(vague)).toMatchObject({ department_id: null });
     expect((db.prepare("SELECT department_name FROM projects WHERE id = ?").get(vague) as { department_name: string }).department_name).toBe("Production");
 
+    // Production 1 and 2 became Roll Making and Conversion; projects placed under the old name follow.
+    db.prepare("UPDATE departments SET name = 'Production 1', subtitle = 'Roll Making' WHERE code = 'PROD1'").run();
+    db.prepare("UPDATE projects SET department_id = ?, department_name = 'Production 1' WHERE id = ?").run(code("PROD1"), vague);
+    await seedDatabase();
+    expect(db.prepare("SELECT d.name, d.subtitle, p.department_name FROM projects p JOIN departments d ON d.id = p.department_id WHERE p.id = ?").get(vague)).toEqual({ name: "Roll Making", subtitle: "Production 1", department_name: "Roll Making" });
+
     // Restarting never duplicates a department or moves one.
     await seedDatabase();
-    expect((await report("2026-12")).departments).toHaveLength(11);
+    expect((await report("2026-12")).departments).toHaveLength(12);
     db.prepare("DELETE FROM projects WHERE id IN (?, ?, ?)").run(hra, vague, created.body.id);
   });
 
