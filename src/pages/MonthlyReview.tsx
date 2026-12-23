@@ -22,7 +22,7 @@ import "./review/review.css";
 export type Item = { id: number; created_project_id?: number | null; project_status?: string | null; project_progress?: number | null; photos?: { id: number; created_at: string; body?: string }[]; group_id?: number | null; links?: { id: number; title: string; url: string }[]; project_no?: string; request_no?: string; name?: string; title?: string; description?: string;
   department_name: string; reporting_category: string; owner_name?: string; requester_name?: string; status: string | null;
   progress: number | null; baseline_progress?: number | null; current_update?: string; next_action?: string;
-  desired_outcome?: string; due_date?: string | null; target_date?: string; start_date?: string | null; actual_start?: string | null; actual_end?: string | null; image_id?: number;
+  desired_outcome?: string; due_date?: string | null; target_date?: string; start_date?: string | null; actual_start?: string | null; actual_end?: string | null; phase1_date?: string | null; phase2_date?: string | null; phase3_date?: string | null; image_id?: number;
   month_updates?: number; is_new?: number; snapshot_at?: string; progress_updated_at?: string | null; created_at: string };
 export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData> & Partial<AttentionData>;
 export const currentMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);

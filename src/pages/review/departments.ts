@@ -34,6 +34,16 @@ export function clusters(projects: BranchProject[], portfolios: { id: number; na
   return [cluster(null, projects.filter(project => !grouped.has(project))), ...groups.sort((a, b) => b.members.length - a.members.length).map(group => cluster(group.name, group.members))].filter(entry => entry.projects.length);
 }
 
+/** The same projects as a list: each portfolio by name with its average, then the projects outside one. */
+export function byPortfolio(projects: BranchProject[], portfolios: { id: number; name: string }[]) {
+  const groups = portfolios.map(({ id, name }) => ({ name, projects: projects.filter(project => project.item.group_id === id) })).sort((a, b) => a.name.localeCompare(b.name));
+  const singles = projects.filter(project => !portfolios.some(({ id }) => id === project.item.group_id));
+  return [...groups, { name: "Individual projects", projects: singles }].filter(group => group.projects.length).map(group => {
+    const values = group.projects.flatMap(({ item }) => item.progress == null ? [] : [item.progress]);
+    return { ...group, average: values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null };
+  });
+}
+
 /** Items under the department each belongs to, in the chart's order; those without one come last. The order within a department is kept. */
 export function byDepartment(items: Item[], data: TreeData) {
   const owner = new Map(data.projectDepartments.map(link => [link.project_id, link.department_id]));

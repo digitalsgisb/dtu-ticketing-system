@@ -422,7 +422,7 @@ function WallWorkDetail({ id, onClose }: { id: number; onClose: () => void }) {
     {filesFor(submission.id).length > 0 && <div className="wall-work-files">{filesFor(submission.id).map((file: any) => {
       const url = `/api/wallboard/completion-files/${file.id}`;
       const preview = file.mime_type.startsWith("image/") || file.mime_type === "application/pdf";
-      return <a href={url} target="_blank" rel="noopener noreferrer" key={file.id}>
+      return <a href={url} data-photo={file.mime_type.startsWith("image/") ? file.original_name : undefined} target="_blank" rel="noopener noreferrer" key={file.id}>
         {file.mime_type.startsWith("image/") && <img src={url} alt={file.original_name} />}
         <span>📎 {file.original_name}</span><small>{preview ? "Open evidence ↗" : "Download evidence ↗"}</small>
       </a>;

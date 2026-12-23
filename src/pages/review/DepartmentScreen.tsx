@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatDate } from "../../api";
 import { CrownIcon, DepartmentIcon, PersonIcon } from "./departmentIcons";
-import { adoptionPercent, type Branch, type BranchProject } from "./departments";
+import { adoptionPercent, byPortfolio, type Branch, type BranchProject } from "./departments";
 import { statusLabel } from "./model";
 
 export type DepartmentEdits = { champion: string; photo: File | "remove" | null; users: Record<number, { active: string; target: string }> };
@@ -24,8 +24,8 @@ function ProjectRow({ project, onOpen }: { project: BranchProject; onOpen: () =>
   </button></li>;
 }
 
-export function DepartmentScreen({ branch, monthLabel, draft, onStep, onClose, onSave, onOpenProject }: { branch: Branch; monthLabel: string; draft?: DepartmentEdits; onStep: (by: number) => void; onClose: () => void; onSave: (edits: DepartmentEdits) => void; onOpenProject: (id: number) => void }) {
-  const { department, projects } = branch;
+export function DepartmentScreen({ branch, portfolios, monthLabel, draft, onStep, onClose, onSave, onOpenProject }: { branch: Branch; portfolios: { id: number; name: string }[]; monthLabel: string; draft?: DepartmentEdits; onStep: (by: number) => void; onClose: () => void; onSave: (edits: DepartmentEdits) => void; onOpenProject: (id: number) => void }) {
+  const { department } = branch, groups = byPortfolio(branch.projects, portfolios), projects = groups.flatMap(group => group.projects);
   const [edits, setEdits] = useState<DepartmentEdits | null>(draft ?? null);
   const [error, setError] = useState("");
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -67,7 +67,9 @@ export function DepartmentScreen({ branch, monthLabel, draft, onStep, onClose, o
         <div><dd>{branch.average == null ? "—" : `${branch.average}%`}</dd><dt>Average progress</dt></div>
         <div><dd>{branch.adoption == null ? "—" : `${branch.adoption}%`}{branch.adoptionChange ? <small>{signed(branch.adoptionChange)}</small> : null}</dd><dt>User adoption</dt></div>
       </dl>
-      {projects.length ? <ul className="dt-projects">{projects.map(project => <ProjectRow key={project.item.id} project={project} onOpen={() => onOpenProject(project.item.id)} />)}</ul>
+      {projects.length ? groups.map(group => <section key={group.name} className="dt-portfolio" aria-label={group.name}>
+        {(groups.length > 1 || group.projects[0].item.group_id != null) && <h3>{group.name}{group.average != null && <b>{group.average}%</b>}</h3>}
+        <ul className="dt-projects">{group.projects.map(project => <ProjectRow key={project.item.id} project={project} onOpen={() => onOpenProject(project.item.id)} />)}</ul></section>)
         : <p className="dt-none">DTU has no project here yet.</p>}
     </>}
   </aside>;

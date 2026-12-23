@@ -79,10 +79,21 @@ export function dateRange(start: number, end: number | null) {
   return `${shortDate(start)}${years ? ` ${year(start)}` : ""} – ${shortDate(end)}${years ? ` ${year(end)}` : ""}`;
 }
 
-/** The phases a portfolio goes through. Research starts with its first project; the saved dates say when each later one starts. */
+/** A day as its month and week, such as "Jan W2". Every month has four weeks: the 1st to 7th, 8th to 14th, 15th to 21st, and the 22nd to its end. */
+export function monthWeek(day: number) {
+  const date = new Date(day * DAY);
+  return `${new Intl.DateTimeFormat("en-MY", { month: "short", timeZone: "UTC" }).format(date)} W${Math.min(4, Math.ceil(date.getUTCDate() / 7))}`;
+}
+/** From one month week to another, with years only when they differ. */
+export function monthWeeks({ start, end }: Span) {
+  const year = (day: number) => fromDay(day).slice(0, 4), years = year(start) !== year(end), first = monthWeek(start), last = monthWeek(end);
+  return first === last && !years ? first : `${first}${years ? ` ${year(start)}` : ""} – ${last}${years ? ` ${year(end)}` : ""}`;
+}
+
+/** The phases a portfolio, or a project outside one, goes through. Research starts with the work itself; the saved dates say when each later one starts. */
 export const phaseNames = ["Research", "Develop", "User testing", "Handover"];
 const handoverDays = 14;
-export const phaseDates = (group: ProjectGroup) => [group.phase1_date ?? null, group.phase2_date ?? null, group.phase3_date ?? null];
+export const phaseDates = (saved: Pick<ProjectGroup, "phase1_date" | "phase2_date" | "phase3_date">) => [saved.phase1_date ?? null, saved.phase2_date ?? null, saved.phase3_date ?? null];
 export type Span = { start: number; end: number };
 /** Null unless both ends are known and in order: a backwards pair can't be drawn. */
 const spanOf = (start: number | null, end: number | null): Span | undefined => start !== null && end !== null && end >= start ? { start, end } : undefined;
@@ -94,16 +105,10 @@ export function actualSpan(project: Item, today: number) {
 export const plannedSpan = (project: Item) => spanOf(dayOf(project.start_date), dayOf(project.due_date));
 
 /** A project's bar covers its plan and its actual dates together. */
-export type RoadmapBar = { planned?: Span; actual?: Span; key: string; title: string; note?: string; start: number; end: number | null; tone: Tone; kind: "item" | "project"; item?: RoadmapItem; project?: Item };
+export type RoadmapBar = { planned?: Span; actual?: Span; key: string; title: string; note?: string; start: number; end: number | null; tone: Tone; kind: "item" | "project"; item?: RoadmapItem; project?: Item; phases?: Phase[] };
 export type Phase = { number: number; name: string } & Span;
-/** A portfolio from its first project to its due date, or to its last project without one, split into phases. Phases without a saved date are estimated: the last two weeks are Handover, and the time before it is one fifth Research, half Develop and the rest User testing. */
-export function portfolioPlan(group: ProjectGroup, projects: Item[], today = todayDay()): { span?: Span; phases: Phase[]; over: number } {
-  const spans = projects.filter(project => project.group_id === group.id && project.status !== "cancelled").flatMap(project => [plannedSpan(project), actualSpan(project, today)]).filter(span => span !== undefined);
-  if (!spans.length) return { phases: [], over: 0 };
-  const saved = phaseDates(group).map(dayOf), start = Math.min(...spans.map(span => span.start));
-  const due = dayOf(group.due_date), lastEnd = Math.max(...spans.map(span => span.end));
-  // Without a due date, handover still gets its two weeks when it starts as the last project ends.
-  const end = due !== null ? Math.max(start, due) : Math.max(lastEnd, saved[2] === null ? 0 : saved[2] + handoverDays - 1);
+/** Splits a stretch of time into phases. Those without a saved date are estimated: the last two weeks are Handover, and the time before it is one fifth Research, half Develop and the rest User testing. */
+function splitPhases({ start, end }: Span, saved: (number | null)[]): Phase[] {
   const length = end - start + 1, handover = saved[2] ?? end + 1 - (length >= handoverDays * 2 ? handoverDays : Math.floor(length / 4));
   const estimates = [start + Math.round((handover - start) * .2), start + Math.round((handover - start) * .7), handover];
   const starts = [start];
@@ -112,10 +117,25 @@ export function portfolioPlan(group: ProjectGroup, projects: Item[], today = tod
     const next = saved.slice(index + 1).find(day => day !== null) ?? end;
     starts.push(Math.min(end, Math.max(starts[index], saved[index] ?? Math.min(estimate, next))));
   });
-  return { span: { start, end }, over: due === null ? 0 : Math.max(0, lastEnd - end), phases: starts.map((day, index) => ({ number: index + 1, name: phaseNames[index], start: day, end: Math.max(day, (starts[index + 1] ?? end + 1) - 1) })) };
+  return starts.map((day, index) => ({ number: index + 1, name: phaseNames[index], start: day, end: Math.max(day, (starts[index + 1] ?? end + 1) - 1) }));
 }
-/** `portfolio.span` is missing when none of its projects is dated; `over` is how many days its projects run past its due date. */
-export type RoadmapBand = { portfolio?: { group: ProjectGroup; span?: Span; phases: Phase[]; over: number }; key: string; title: string; bars: RoadmapBar[] };
+/** The phases of a project outside a portfolio, over its planned dates. */
+export function projectPhases(project: Item) {
+  const planned = plannedSpan(project);
+  return planned ? splitPhases(planned, phaseDates(project).map(dayOf)) : undefined;
+}
+/** A portfolio from its first project to its due date, or to its last project without one, split into phases. */
+export function portfolioPlan(group: ProjectGroup, projects: Item[], today = todayDay()): { span?: Span; phases: Phase[]; over: number } {
+  const spans = projects.filter(project => project.group_id === group.id && project.status !== "cancelled").flatMap(project => [plannedSpan(project), actualSpan(project, today)]).filter(span => span !== undefined);
+  if (!spans.length) return { phases: [], over: 0 };
+  const saved = phaseDates(group).map(dayOf), start = Math.min(...spans.map(span => span.start));
+  const due = dayOf(group.due_date), lastEnd = Math.max(...spans.map(span => span.end));
+  // Without a due date, handover still gets its two weeks when it starts as the last project ends.
+  const end = due !== null ? Math.max(start, due) : Math.max(lastEnd, saved[2] === null ? 0 : saved[2] + handoverDays - 1);
+  return { span: { start, end }, over: due === null ? 0 : Math.max(0, lastEnd - end), phases: splitPhases({ start, end }, saved) };
+}
+/** `portfolio.span` is missing when none of its projects is dated; `over` is how many days its projects run past its due date, `progress` the average of its projects, and `latest` the project updated last. */
+export type RoadmapBand = { portfolio?: { group: ProjectGroup; span?: Span; phases: Phase[]; over: number; progress: number | null; finished: number; total: number; latest?: Item }; key: string; title: string; bars: RoadmapBar[] };
 const itemTone = (state: RoadmapItem["state"]): Tone => state === "done" ? "done" : state === "in_progress" ? "active" : "planned";
 
 /** One band per portfolio, then projects outside portfolios, then items linked to nothing. */
@@ -131,10 +151,12 @@ export function roadmapBands(items: RoadmapItem[], projects: Item[], groups: Pro
   };
   const groupOf = (item: RoadmapItem) => item.group_id ?? (item.project_id ? projectById.get(item.project_id)?.group_id ?? null : null);
   const byStart = (a: RoadmapBar, b: RoadmapBar) => a.start - b.start || a.title.localeCompare(b.title);
-  const bands: RoadmapBand[] = groups.map(group => ({ key: `g-${group.id}`, title: group.name, portfolio: { group, ...portfolioPlan(group, shown, today) },
+  const standing = (members: Item[]) => ({ progress: average(members.flatMap(member => member.progress == null ? [] : [member.progress])), finished: members.filter(member => isDone(statusTone(member.status))).length, total: members.length,
+    latest: members.filter(member => member.current_update).sort((a, b) => (b.progress_updated_at ?? "").localeCompare(a.progress_updated_at ?? ""))[0] });
+  const bands: RoadmapBand[] = groups.map(group => ({ key: `g-${group.id}`, title: group.name, portfolio: { group, ...portfolioPlan(group, shown, today), ...standing(shown.filter(project => project.group_id === group.id)) },
     bars: [...items.filter(item => groupOf(item) === group.id).map(itemBar), ...dated.filter(project => project.group_id === group.id).map(projectBar)].sort(byStart) }));
   const knownGroups = new Set(groups.map(group => group.id));
-  bands.push({ key: "singles", title: "Individual projects", bars: [...items.filter(item => item.project_id && !knownGroups.has(groupOf(item) ?? -1)).map(itemBar), ...dated.filter(project => !knownGroups.has(project.group_id ?? -1)).map(projectBar)].sort(byStart) });
+  bands.push({ key: "singles", title: "Individual projects", bars: [...items.filter(item => item.project_id && !knownGroups.has(groupOf(item) ?? -1)).map(itemBar), ...dated.filter(project => !knownGroups.has(project.group_id ?? -1)).map(project => ({ ...projectBar(project), phases: projectPhases(project) }))].sort(byStart) });
   bands.push({ key: "other", title: "Other plans", bars: items.filter(item => !item.project_id && !(item.group_id && knownGroups.has(item.group_id))).map(itemBar).sort(byStart) });
   return { bands: bands.filter(band => band.bars.length || band.portfolio?.span), undated };
 }

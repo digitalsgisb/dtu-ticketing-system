@@ -6,6 +6,7 @@ import { I18nProvider } from "./i18n";
 import { PwaProvider } from "./pwa";
 import { Layout } from "./components/Layout";
 import { Loading } from "./components/UI";
+import { PhotoPopup } from "./components/PhotoPopup";
 import { LoginPage } from "./pages/Login";
 import { DashboardPage } from "./pages/Dashboard";
 import { ProjectsPage } from "./pages/Projects";
@@ -28,6 +29,7 @@ import "./pages/projects.css";
 import "./pages/dashboard-welcome.css";
 import "./pages/system-monitor.css";
 import "./pages/project-detail.css";
+import "./components/photo-popup.css";
 const MonthlyReviewPage = React.lazy(() => import("./pages/MonthlyReview").then(module => ({ default: module.MonthlyReviewPage })));
 const ChristmasTreePage = React.lazy(() => import("./pages/ChristmasTree").then(module => ({ default: module.ChristmasTreePage })));
 const FactoryMapPage = React.lazy(() => import("./pages/FactoryMap").then(module => ({ default: module.FactoryMapPage })));
@@ -92,4 +94,4 @@ function App() {
   </Routes>;
 }
 
-ReactDOM.createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><I18nProvider><PwaProvider><AuthProvider><App /></AuthProvider></PwaProvider></I18nProvider></BrowserRouter></React.StrictMode>);
+ReactDOM.createRoot(document.getElementById("root")!).render(<React.StrictMode><BrowserRouter><PhotoPopup /><I18nProvider><PwaProvider><AuthProvider><App /></AuthProvider></PwaProvider></I18nProvider></BrowserRouter></React.StrictMode>);

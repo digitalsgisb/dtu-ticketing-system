@@ -35,7 +35,7 @@ export function PortfolioDialog({ title, children, onClose, variant, closing = f
 
 export function ProjectPhotos({ projects }: { projects: Item[] }) {
   const photos = projects.flatMap(project => (project.photos ?? []).map(photo => ({ ...photo, name: project.name })));
-  return <section className="mr-detail-section"><h3>Progress photos</h3>{photos.length ? <div className="mr-detail-photos">{photos.map(photo => <figure key={photo.id}><a href={`/api/staff/projects/progress-images/${photo.id}`} target="_blank" rel="noreferrer"><img src={`/api/staff/projects/progress-images/${photo.id}`} alt={`Progress photo for ${photo.name}`} loading="lazy" /></a><figcaption>{projects.length > 1 && <strong>{photo.name} · </strong>}{formatDate(photo.created_at)}{photo.body && <p>{photo.body}</p>}</figcaption></figure>)}</div> : <p className="muted">No progress photos have been added yet. Add pictures with a project progress update.</p>}</section>;
+  return <section className="mr-detail-section"><h3>Progress photos</h3>{photos.length ? <div className="mr-detail-photos">{photos.map(photo => <figure key={photo.id}><a href={`/api/staff/projects/progress-images/${photo.id}`} data-photo={photo.name} target="_blank" rel="noreferrer"><img src={`/api/staff/projects/progress-images/${photo.id}`} alt={`Progress photo for ${photo.name}`} loading="lazy" /></a><figcaption>{projects.length > 1 && <strong>{photo.name} · </strong>}{formatDate(photo.created_at)}{photo.body && <p>{photo.body}</p>}</figcaption></figure>)}</div> : <p className="muted">No progress photos have been added yet. Add pictures with a project progress update.</p>}</section>;
 }
 
 export function ProjectLinks({ projects }: { projects: Item[] }) {

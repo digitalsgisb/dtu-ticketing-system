@@ -7,7 +7,7 @@ import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
 import { api } from "../src/api";
 import { GroupEditorHost } from "../src/components/ProjectGroups";
 import { resetGroupEditing } from "../src/groupEditing";
-import { dateRange, fromDay, isoWeek, portfolioPlan, progressRows, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
+import { dateRange, fromDay, isoWeek, portfolioPlan, monthWeek, monthWeeks, progressRows, projectPhases, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
@@ -211,8 +211,54 @@ it("sets a portfolio's due date, moves its estimated phases and saves only what 
   await type(field("Due date"), "2027-03-31"); expect(field("Start of phase 4").value).toBe("2027-03-18");
   await click("Save 1 change");
   const sent = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PUT").at(-1)!;
-  expect(JSON.parse(String(sent[1]!.body))).toEqual({ dates: [], phases: [{ groupId: groups[0].id, dates: [null, null, null], dueDate: "2027-03-31" }] });
+  expect(JSON.parse(String(sent[1]!.body))).toEqual({ dates: [], phases: [{ groupId: groups[0].id, dates: [null, null, null], dueDate: "2027-03-31" }], projectPhases: [] });
   expect(host.querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toMatch(/phase 4 Handover 18 Mar . 31 Mar/);
+});
+
+it("writes dates as four weeks a month", () => {
+  expect(["2027-01-01", "2027-01-07", "2027-01-08", "2027-01-21", "2027-01-22", "2027-01-31", "2027-02-28"].map(day => monthWeek(toDay(day)))).toEqual(["Jan W1", "Jan W1", "Jan W2", "Jan W3", "Jan W4", "Jan W4", "Feb W4"]);
+  const weeks = (start: string, end: string) => monthWeeks({ start: toDay(start), end: toDay(end) });
+  expect(weeks("2027-01-04", "2027-02-15")).toBe("Jan W1 – Feb W3"); expect(weeks("2026-12-01", "2027-01-15")).toBe("Dec W1 2026 – Jan W3 2027");
+  expect(weeks("2027-01-01", "2027-01-05")).toBe("Jan W1");
+});
+
+it("estimates a single project's phases inside its plan, around any saved dates", () => {
+  const single = { ...base, id: 70, group_id: null, status: "in_progress", start_date: "2026-12-01", due_date: "2027-01-15" };
+  const plan = (saved: object = {}) => projectPhases({ ...single, ...saved })?.map(phase => `${fromDay(phase.start)} ${fromDay(phase.end)}`);
+  expect(plan()).toEqual(["2026-12-01 2026-12-06", "2026-12-07 2026-12-22", "2026-12-23 2027-01-01", "2027-01-02 2027-01-15"]);
+  expect(plan({ phase2_date: "2026-12-28" })?.[2]).toBe("2026-12-28 2027-01-01");
+  expect(plan({ start_date: null })).toBeUndefined();
+  const bars = roadmapBands([], [single, { ...single, id: 71, group_id: groups[0].id }], [groups[0]]).bands.flatMap(band => band.bars);
+  expect(bars.map(bar => [bar.project!.id, bar.phases?.length])).toEqual([[71, undefined], [70, 4]]);
+});
+
+it("saves a single project's phase and keeps the others estimated", async () => {
+  const single = { ...base, id: 70, name: "Camera OCR", group_id: null, status: "in_progress", start_date: "2026-12-01", due_date: "2027-01-15" };
+  vi.mocked(api).mockImplementation(async (_url: string, options?: RequestInit) => { const data = report(); return options?.method === "PUT" ? { ok: true } : { ...data, portfolio: [...data.portfolio, single] }; });
+  await render("roadmap"); await click("Add dates");
+  const field = (label: string) => document.querySelector<HTMLInputElement>(`.rv-dates [aria-label="${label} of Camera OCR"]`)!;
+  expect(field("Start of phase 4").value).toBe("2027-01-02");
+  await type(field("End"), "2027-01-31"); expect(field("Start of phase 4").value).toBe("2027-01-18");
+  await type(field("Start of phase 3"), "2027-03-01"); expect(document.querySelector(".rv-dates [role=alert]")?.textContent).toContain("between the planned start and end");
+  await type(field("Start of phase 3"), "2027-01-04"); await click("Save 2 changes");
+  const sent = JSON.parse(String(vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PUT").at(-1)![1]!.body));
+  expect(sent.projectPhases).toEqual([{ projectId: 70, dates: [null, "2027-01-04", null] }]); expect(sent.dates).toHaveLength(1);
+});
+
+it("shows a portfolio's completion and phases in weeks when its bar is clicked", async () => {
+  // The newest update speaks for the portfolio, with the photos sent along with it.
+  const news = (update: string, date: string) => ({ current_update: update, progress_updated_at: date, photos: [{ id: 7, created_at: date, body: "Third team is trained" }, { id: 8, created_at: date, body: "Something older" }] });
+  vi.mocked(api).mockImplementation(async () => { const data = report(), group = data.groups[0].id; let index = 0; return { ...data, portfolio: data.portfolio.map((project: any) => project.group_id !== group ? project : { ...project, ...(index++ ? news("Third team is trained", "2026-12-10 02:00:00") : news("Old news", "2026-11-01 02:00:00")) }) }; });
+  await render("roadmap");
+  const bar = host.querySelector<HTMLElement>(".rv-portfolio-bar")!, shown = () => host.querySelector(".rv-tip");
+  await act(async () => { bar.dispatchEvent(new MouseEvent("mouseover", { bubbles: true, clientX: 300 })); }); expect(shown()).toBeNull();
+  await act(async () => bar.click());
+  const tip = shown()!.textContent!;
+  expect(tip).toMatch(/^×Safety Digital\d+%complete\d+ of \d+ projects? finished/); expect(tip).toMatch(/4Handover[A-Z][a-z]+ W[1-4]/); expect(tip).toContain("Third team is trained"); expect(tip).not.toContain("Old news");
+  expect([...host.querySelectorAll(".rv-tip img")].map(image => image.getAttribute("src"))).toEqual(["/api/staff/projects/progress-images/7"]);
+  await act(async () => bar.click()); expect(shown()).toBeNull();
+  await act(async () => bar.click()); await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); }); expect(shown()).toBeNull();
+  await act(async () => bar.click()); await act(async () => { host.querySelector(".rv-fold")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); }); expect(shown()).toBeNull();
 });
 
 it("shows a portfolio as one bar with its phases and folds its projects away", async () => {
@@ -222,7 +268,7 @@ it("shows a portfolio as one bar with its phases and folds its projects away", a
   const row = () => host.querySelector(".is-portfolio")!;
   expect([...row().querySelectorAll(".rv-phase")].map(mark => mark.textContent)).toEqual(["Phase 1Research", "Phase 2Develop", "Phase 3User testing", "Phase 4Handover"]);
   expect(row().querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toMatch(/phase 4 Handover 31 Jan . 13 Feb/);
-  expect(row().textContent).not.toContain("%"); expect(host.querySelectorAll(".rv-phase")).toHaveLength(4);
+  expect(row().textContent).not.toContain("%"); expect(host.querySelectorAll(".rv-fold-body .rv-phase").length % 4).toBe(0);
   const titles = () => [...host.querySelectorAll(".rv-gantt-title")].map(title => title.textContent);
   expect(titles()).toContain("Hayari Hattoo");
   await act(async () => row().querySelector<HTMLButtonElement>(".rv-fold")!.click());

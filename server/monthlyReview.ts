@@ -74,30 +74,42 @@ monthlyReviewRouter.get("/", (req, res) => {
 });
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), "Enter a real date");
+const phaseDates = z.tuple([isoDate.nullable(), isoDate.nullable(), isoDate.nullable()]);
 const projectDatesSchema = z.object({
   dates: z.array(z.object({ projectId: z.number().int().positive(), startDate: isoDate.nullable(), dueDate: isoDate.nullable(), actualStart: isoDate.nullable(), actualEnd: isoDate.nullable() })).max(500).default([]),
-  phases: z.array(z.object({ groupId: z.number().int().positive(), dates: z.tuple([isoDate.nullable(), isoDate.nullable(), isoDate.nullable()]), dueDate: isoDate.nullable() })).max(200).default([])
-}).refine(body => body.dates.length || body.phases.length);
+  phases: z.array(z.object({ groupId: z.number().int().positive(), dates: phaseDates, dueDate: isoDate.nullable() })).max(200).default([]),
+  projectPhases: z.array(z.object({ projectId: z.number().int().positive(), dates: phaseDates })).max(500).default([])
+}).refine(body => body.dates.length || body.phases.length || body.projectPhases.length);
 const backwards = (start: string | null, end: string | null) => Boolean(start && end && end < start);
+const inOrder = (days: (string | null)[]) => { const set = days.filter(Boolean) as string[]; return set.every((day, index) => index === 0 || day >= set[index - 1]); };
 
-/** Planned and actual dates of projects, and phase and due dates of portfolios, in one go: all are saved or none. Unlike a project edit, this emails nobody. */
+/** Planned and actual dates of projects, phases of projects, and phases and due dates of portfolios, in one go: all are saved or none. Unlike a project edit, this emails nobody. */
 monthlyReviewRouter.put("/project-dates", (req, res) => {
   const parsed = projectDatesSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Enter real dates" });
-  const { dates, phases } = parsed.data;
+  const { dates, phases, projectPhases } = parsed.data;
   if (dates.some(entry => backwards(entry.startDate, entry.dueDate) || backwards(entry.actualStart, entry.actualEnd))) return res.status(400).json({ error: "The end date must be on or after the start date" });
-  if (phases.some(entry => { const set = [...entry.dates, entry.dueDate].filter(Boolean) as string[]; return set.some((date, index) => index > 0 && date < set[index - 1]); })) return res.status(400).json({ error: "The phases must start in order, before the due date" });
-  const project = db.prepare("SELECT id FROM projects WHERE id = ?"), group = db.prepare("SELECT id FROM project_groups WHERE id = ?");
-  if (dates.some(entry => !project.get(entry.projectId))) return res.status(404).json({ error: "One of the projects no longer exists" });
+  if (phases.some(entry => !inOrder([...entry.dates, entry.dueDate]))) return res.status(400).json({ error: "The phases must start in order, before the due date" });
+  const project = db.prepare("SELECT start_date, due_date FROM projects WHERE id = ?"), group = db.prepare("SELECT id FROM project_groups WHERE id = ?");
+  if ([...dates, ...projectPhases].some(entry => !project.get(entry.projectId))) return res.status(404).json({ error: "One of the projects no longer exists" });
   if (phases.some(entry => !group.get(entry.groupId))) return res.status(404).json({ error: "One of the portfolios no longer exists" });
+  // A project's phases fit inside its plan: the one sent along, or the one it already has.
+  if (projectPhases.some(({ projectId, dates: days }) => {
+    const sent = dates.find(entry => entry.projectId === projectId), old = project.get(projectId) as { start_date: string | null; due_date: string | null };
+    const plan = sent ? [sent.startDate, sent.dueDate] : [old.start_date, old.due_date].map(day => day?.slice(0, 10) ?? null);
+    return !inOrder([plan[0], ...days, plan[1]]);
+  })) return res.status(400).json({ error: "The phases must start in order, between the project's planned start and end" });
   const saveProject = db.prepare("UPDATE projects SET start_date = ?, due_date = ?, actual_start = ?, actual_end = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
   const savePhases = db.prepare("UPDATE project_groups SET phase1_date = ?, phase2_date = ?, phase3_date = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+  const saveProjectPhases = db.prepare("UPDATE projects SET phase1_date = ?, phase2_date = ?, phase3_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?");
   db.transaction(() => {
     for (const entry of dates) saveProject.run(entry.startDate, entry.dueDate, entry.actualStart, entry.actualEnd, entry.projectId);
     for (const entry of phases) savePhases.run(...entry.dates, entry.dueDate, entry.groupId);
+    for (const entry of projectPhases) saveProjectPhases.run(...entry.dates, entry.projectId);
   })();
   const user = (req as unknown as AuthenticatedRequest).user;
   for (const { projectId, ...entry } of dates) audit(user, "project_dates_changed", "project", projectId, entry, req.ip);
+  for (const { projectId, ...entry } of projectPhases) audit(user, "project_phases_changed", "project", projectId, entry, req.ip);
   for (const { groupId, ...entry } of phases) audit(user, "portfolio_dates_changed", "project_group", groupId, entry, req.ip);
   res.json({ ok: true });
 });

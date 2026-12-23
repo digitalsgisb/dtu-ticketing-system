@@ -524,6 +524,8 @@ ensureColumn("project_groups", "due_date", "TEXT");
 // start_date and due_date are the plan; these are when the work really started and finished.
 ensureColumn("projects", "actual_start", "TEXT");
 ensureColumn("projects", "actual_end", "TEXT");
+// The same later phases for a project outside a portfolio. Empty ones are estimated from its plan.
+for (const phase of [1, 2, 3]) ensureColumn("projects", `phase${phase}_date`, "TEXT");
 ensureStatusAllowsPrototype("projects");
 ensureStatusAllowsPrototype("project_updates");
 {

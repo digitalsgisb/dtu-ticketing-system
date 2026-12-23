@@ -7,7 +7,7 @@ import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
 import { api } from "../src/api";
 import { GroupEditorHost } from "../src/components/ProjectGroups";
 import { resetGroupEditing } from "../src/groupEditing";
-import { buildBranches, type TreeData } from "../src/pages/review/departments";
+import { buildBranches, byPortfolio, type TreeData } from "../src/pages/review/departments";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
@@ -50,6 +50,12 @@ it("hangs shared projects on every department using them but averages only the o
   expect(branches.map(branch => [branch.department.code, branch.projects.map(project => project.item.name), branch.average, branch.adoption, branch.adoptionChange])).toEqual([
     ["PROD1", ["OEE", "Red Tag"], 60, 75, 25], ["SHE", ["Red Tag"], 20, null, null], ["BD", [], null, null, null]]);
   expect(unplaced.map(entry => entry.name)).toEqual(["Kanban"]);
+});
+
+it("lists a department's projects under their portfolios, those outside one last", () => {
+  const { branches } = buildBranches(tree, projects.map((project, index) => ({ ...project, group_id: index === 0 ? null : 4 })));
+  const [first] = branches;
+  expect(byPortfolio(first.projects, [{ id: 4, name: "Safety" }, { id: 5, name: "Empty" }]).map(group => [group.name, group.average, group.projects.map(project => project.item.name)])).toEqual([["Safety", 20, ["Red Tag"]], ["Individual projects", 60, ["OEE"]]]);
 });
 
 it("opens on the organisation chart and moves between departments with the keyboard", async () => {
