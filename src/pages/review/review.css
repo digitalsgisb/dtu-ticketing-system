@@ -195,21 +195,30 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-gantt-status::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--tone); }
 /* A bar too short for its dates shows none; the hover card has them. */
 @container (max-width: 96px) { .rv-gantt-bar > span { display: none; } }
-@container (max-width: 172px) { :is(.rv-gantt-bar, .rv-portfolio-bar) > .is-long { display: none; } }
+@container (max-width: 172px) { .rv-gantt-bar > .is-long { display: none; } }
 
-/* The portfolio: one long bar over its projects, with a line where each phase finishes. */
+/* The portfolio: one long bar over its projects, split by a line where each phase starts. */
 .rv-gantt-row.is-portfolio { min-height: 96px; background: rgba(18, 107, 114, .07); }
 .is-portfolio .rv-gantt-label { z-index: 3; gap: 6px; background: #eaf3f3; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .rv-fold { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 14px; border: 1px solid #fff; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 3px 12px rgba(8, 52, 70, .1); font: inherit; font-size: 16px; font-weight: 750; line-height: 1.25; text-align: left; color: var(--dtu); cursor: pointer; }
+.rv-fold small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .rv-fold:disabled { cursor: default; } .rv-fold:disabled i { visibility: hidden; } .rv-fold:not(:disabled):hover { background: #fff; }
 .rv-fold i { flex: none; width: 9px; height: 9px; margin: -4px 3px 0 0; border: solid var(--dtu-cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .25s var(--ease); } .rv-fold[aria-expanded="false"] i { transform: rotate(-45deg); }
 .is-portfolio .rv-text-button { justify-self: start; align-self: start; padding: 0 2px; font-size: 13px; }
-.rv-portfolio-bar { container-type: inline-size; position: absolute; bottom: 12px; height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 19px; background: linear-gradient(100deg, rgba(14, 92, 112, .94), rgba(44, 184, 178, .9)); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 1.5px 1px rgba(255, 255, 255, .5), 0 5px 14px rgba(18, 107, 114, .24); }
+.rv-portfolio-bar { position: absolute; bottom: 12px; height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 19px; background: linear-gradient(100deg, rgba(14, 92, 112, .94), rgba(44, 184, 178, .9)); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 1.5px 1px rgba(255, 255, 255, .5), 0 5px 14px rgba(18, 107, 114, .24); }
 .rv-portfolio-bar.is-cut-start { border-top-left-radius: 0; border-bottom-left-radius: 0; } .rv-portfolio-bar.is-cut-end { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.rv-phase { position: absolute; z-index: 2; top: 7px; bottom: 6px; width: 0; text-align: center; white-space: nowrap; font-size: 12px; line-height: 1.25; color: var(--muted); }
-.rv-phase b, .rv-phase span { display: block; width: max-content; padding: 0 5px; background: #eaf3f3; transform: translateX(-50%); } .rv-phase b { font-size: 13px; color: var(--ink); }
-.rv-phase.is-last :is(b, span) { transform: translateX(-100%); }
-.rv-phase::after { content: ""; position: absolute; top: 33px; bottom: 0; left: -1.5px; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(8, 52, 70, .5); }
+.rv-phase { container-type: inline-size; position: absolute; z-index: 2; top: 7px; bottom: 6px; white-space: nowrap; font-size: 12px; line-height: 1.25; color: var(--muted); }
+.rv-phase b, .rv-phase span { display: block; width: fit-content; max-width: 100%; padding: 0 4px 0 6px; overflow: hidden; text-overflow: ellipsis; background: #eaf3f3; } .rv-phase b { font-size: 13px; color: var(--ink); } .rv-phase b i { font-style: normal; }
+.rv-phase.is-start::after { content: ""; position: absolute; top: 33px; bottom: 0; left: -1.5px; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(8, 52, 70, .5); }
+/* A phase too short for its name shows only its number; pointing at it gives the rest. */
+@container (max-width: 62px) { .rv-phase b i, .rv-phase span { display: none; } }
+@container (max-width: 16px) { .rv-phase b { display: none; } }
+/* Folding a portfolio: the space closes smoothly while its projects follow one another. Clip, unlike hidden, keeps the names stuck to the left. */
+.rv-fold-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .42s var(--ease), visibility 0s; }
+.rv-fold-body > div { min-height: 0; overflow: clip; }
+.rv-fold-body .rv-gantt-row { transition: opacity .3s var(--ease) calc(60ms + var(--in) * 45ms), transform .38s cubic-bezier(.2, .8, .2, 1) calc(60ms + var(--in) * 45ms); }
+.rv-fold-body[data-open="false"] { grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .38s var(--ease) .06s, visibility 0s .5s; }
+.rv-fold-body[data-open="false"] .rv-gantt-row { opacity: 0; transform: translateY(-14px); transition: opacity .18s var(--ease) calc(var(--out) * 25ms), transform .24s var(--ease) calc(var(--out) * 25ms); }
 /* A sheen along the top edge, as light catches glass. */
 .rv-gantt-bar::before { content: ""; position: absolute; inset: 2px 8px auto; height: 9px; border-radius: 9px; background: linear-gradient(rgba(255, 255, 255, .42), rgba(255, 255, 255, 0)); pointer-events: none; }
 .rv-gantt-bar.is-item::before { content: none; } .rv-gantt-bar.is-cut-start::before { left: 0; border-top-left-radius: 0; } .rv-gantt-bar.is-cut-end::before { right: 0; border-top-right-radius: 0; }
@@ -342,5 +351,5 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-banner, .rv-banner::after, .rv-banner-bar i, .rv-panel, .rv-panel-backdrop, .rv-skeleton i, .rv-backdrop i, .rv-content, .rv-bar i, .rv-gantt-bar, .rv-tip, .rv-row.is-child, .rv-add, .rv-work-departments.is-compact { animation: none; }
-  .rv-bar i, .rv-caret, .rv-fold i, .rv-tab-indicator, .rv-work { transition: none; }
+  .rv-bar i, .rv-caret, .rv-fold i, .rv-fold-body, .rv-fold-body .rv-gantt-row, .rv-fold-body[data-open="false"], .rv-fold-body[data-open="false"] .rv-gantt-row, .rv-tab-indicator, .rv-work { transition: none; }
 }

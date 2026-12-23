@@ -483,7 +483,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_groups (
 ensureColumn("projects", "group_id", "INTEGER REFERENCES project_groups(id) ON DELETE SET NULL");
 // A portfolio has one QR code for every project in it, so it carries its own public token.
 ensureColumn("project_groups", "qr_token", "TEXT");
-// When a portfolio finishes each phase: 1 developing, 2 user testing, 3 handover.
+// When a portfolio starts its later phases: develop, user testing, handover. Research, the first, starts with its first project.
 for (const phase of [1, 2, 3]) ensureColumn("project_groups", `phase${phase}_date`, "TEXT");
 // start_date and due_date are the plan; these are when the work really started and finished.
 ensureColumn("projects", "actual_start", "TEXT");

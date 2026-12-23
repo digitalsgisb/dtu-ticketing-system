@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type CSSProperties } from "react";
 import { api, formatDate, json } from "../../api";
 import { Modal } from "../../components/UI";
 import { notify } from "../../groupEditing";
@@ -38,19 +38,20 @@ function RoadmapTip({ bar, tip, today }: { bar: RoadmapBar; tip: Tip; today: num
   </div>;
 }
 
-/** A portfolio as one long bar, from its first project to its last, marked where each phase finishes. Its button folds the projects away. */
+/** A portfolio as one long bar, from its first project to its last, split into its phases. Its button folds the projects away. */
 function PortfolioRow({ title, portfolio: { span, phases }, count, open, at, onToggle, onEdit }: { title: string; portfolio: NonNullable<RoadmapBand["portfolio"]>; count: number; open: boolean; at: (day: number) => number; onToggle: () => void; onEdit?: () => void }) {
   const left = span ? Math.max(0, at(span.start)) : 0, right = span ? Math.min(100, at(span.end + 1)) : 0;
-  const marks = phases.map(phase => ({ ...phase, x: at(phase.day + 1) })).filter(phase => phase.x > 0 && phase.x <= 100);
+  // A phase that began before these weeks keeps its name at the left edge, without a line.
+  const shown = phases.map(phase => ({ ...phase, from: Math.max(0, at(phase.start)), to: Math.min(100, at(phase.end + 1)), begins: phase.number > 1 && at(phase.start) >= 0 })).filter(phase => phase.to > phase.from);
   return <div className="rv-gantt-row is-portfolio">
     <div className="rv-gantt-label">
-      <button className="rv-fold" aria-expanded={open} disabled={!count} onClick={onToggle}><span>{title}</span><i aria-hidden="true" /></button>
-      {onEdit && <button className="rv-text-button" onClick={onEdit}>{phases.length ? "Change phases" : "Add phases"}</button>}
+      <button className="rv-fold" aria-expanded={open} disabled={!count} onClick={onToggle}><span>{title}{span && <small>{dateRange(span.start, span.end)}</small>}</span><i aria-hidden="true" /></button>
+      {onEdit && <button className="rv-text-button" onClick={onEdit}>Change phases</button>}
     </div>
     <div className="rv-track">
       {span && right > left && <div className={`rv-portfolio-bar${at(span.start) < 0 ? " is-cut-start" : ""}${at(span.end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${right - left}%` }} role="img"
-        aria-label={`${title}, ${dateRange(span.start, span.end)}${phases.map(phase => `, phase ${phase.number} ${phase.name} finishes ${shortDate(phase.day)}`).join("")}`}><span className={/\d{4}/.test(dateRange(span.start, span.end)) ? "is-long" : undefined}>{dateRange(span.start, span.end)}</span></div>}
-      {marks.map(phase => <div key={phase.number} className={`rv-phase${phase.x > 94 ? " is-last" : ""}`} style={{ left: `${phase.x}%` }} aria-hidden="true"><b>Phase {phase.number}</b><span>{phase.name}</span></div>)}
+        aria-label={`${title}, ${dateRange(span.start, span.end)}${phases.map(phase => `, phase ${phase.number} ${phase.name} ${dateRange(phase.start, phase.end)}`).join("")}`} />}
+      {shown.map(phase => <div key={phase.number} className={`rv-phase${phase.begins ? " is-start" : ""}`} style={{ left: `${phase.from}%`, width: `${phase.to - phase.from}%` }} title={`Phase ${phase.number} ${phase.name}, ${dateRange(phase.start, phase.end)}`} aria-hidden="true"><b><i>Phase </i>{phase.number}</b><span>{phase.name}</span></div>)}
     </div>
   </div>;
 }
@@ -229,13 +230,15 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
         {visible.map(band => <div key={band.key} className="rv-gantt-band" role="group" aria-label={band.title}>
           {band.portfolio ? <PortfolioRow title={band.title} portfolio={band.portfolio} count={band.bars.length} open={!folded.has(band.key)} at={at} onToggle={() => toggle(band.key)} onEdit={editing ? () => setDating({ focusId: band.key }) : undefined} />
             : <div className="rv-gantt-band-title">{band.title}</div>}
-          {!folded.has(band.key) && band.bars.map(bar => {
+          <div className="rv-fold-body" data-open={!folded.has(band.key)} inert={folded.has(band.key)}><div>{band.bars.map((bar, index) => {
             const { start, end } = live(bar);
             const left = Math.max(0, at(start)), right = Math.min(100, at((end ?? start) + 1));
             const dates = dateRange(start, end);
             const label = bar.item ? `${bar.title}, ${dates}, ${stateLabel[bar.item.state]}` : `${bar.title}, planned ${spanText(bar.planned) ?? "without dates"}, actual ${spanText(bar.actual) ?? "without dates"}, ${statusLabel(bar.project?.status)}`;
             const clickable = Boolean(bar.project || (editing && bar.item));
-            return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`} onMouseOver={event => point(event.target, event.currentTarget, bar.key)} onMouseLeave={() => setTip(null)} onFocus={event => point(event.target, event.currentTarget, bar.key)} onBlur={() => setTip(null)}>
+            // Rows open one after another from the top and close from the bottom; long lists stop adding delay after 8.
+            const order = { "--in": Math.min(index, 8), "--out": Math.min(band.bars.length - 1 - index, 8) } as CSSProperties;
+            return <div key={bar.key} style={order} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`} onMouseOver={event => point(event.target, event.currentTarget, bar.key)} onMouseLeave={() => setTip(null)} onFocus={event => point(event.target, event.currentTarget, bar.key)} onBlur={() => setTip(null)}>
               <div className="rv-gantt-label">
                 {editing && bar.item ? <button className="rv-gantt-title" onClick={() => setDraft(toDraft(bar.item!))}>{bar.title}</button> : bar.project ? <button className="rv-gantt-title" onClick={() => onOpenProject(bar.project!.id, projectOrder)}>{bar.title}</button> : <span className="rv-gantt-title">{bar.title}</span>}
                 {bar.kind === "project" ? <small className={`rv-gantt-status is-${bar.tone}`}>{statusLabel(bar.project?.status)}</small> : <small>{bar.note || bar.project?.name || dates}</small>}
@@ -252,7 +255,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
                     </button>}
               </div>
             </div>;
-          })}
+          })}</div></div>
         </div>)}
         {!visible.length && <p className="rv-empty">{items.length || bands.length ? "Nothing planned in these weeks." : "Nothing on the roadmap yet."} {editing ? "Use Add item to plan a step." : "Switch on Edit to add one."}</p>}
       </div>

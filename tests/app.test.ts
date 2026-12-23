@@ -1052,7 +1052,7 @@ describe("DTU Control Centre API", () => {
     const phases = () => db.prepare("SELECT phase1_date, phase2_date, phase3_date FROM project_groups WHERE id = ?").get(group);
     expect((await save([], [{ groupId: group, dates: ["2026-10-31", null, "2026-12-31"] }])).status).toBe(200);
     expect(phases()).toEqual({ phase1_date: "2026-10-31", phase2_date: null, phase3_date: "2026-12-31" });
-    expect((await save([good], [{ groupId: group, dates: ["2026-12-31", null, "2026-10-31"] }])).body.error).toBe("The phases must finish in order");
+    expect((await save([good], [{ groupId: group, dates: ["2026-12-31", null, "2026-10-31"] }])).body.error).toBe("The phases must start in order");
     expect((await save([good], [{ groupId: 999999, dates: [null, null, null] }])).status).toBe(404);
     expect((await save([])).status).toBe(400);
     expect(phases()).toMatchObject({ phase1_date: "2026-10-31" });
