@@ -3,7 +3,7 @@
   position: relative; isolation: isolate; overflow: hidden; height: max(540px, calc(100vh - 288px)); border-radius: 22px; color: #fff;
   background: radial-gradient(ellipse 62% 58% at 50% 56%, rgba(72, 206, 196, .4), transparent 72%), linear-gradient(168deg, #0b3a4b, #126b72 62%, #0f5560); box-shadow: 0 24px 65px rgba(8, 60, 74, .2); }
 .rv.is-presenting .dt-stage { height: calc(100vh - 176px); min-height: 520px; }
-.rv .dt-stage .is-done { --tone: #4fd6a0; } .rv .dt-stage .is-active { --tone: #6aa8ff; } .rv .dt-stage .is-hold { --tone: #f3b550; } .rv .dt-stage .is-planned { --tone: #c3d2d8; } .rv .dt-stage .is-muted { --tone: #8fa5ad; }
+.rv .dt-stage .is-done { --tone: #35bd7e; } .rv .dt-stage .is-monitoring { --tone: #93f2c4; } .rv .dt-stage .is-active { --tone: #6aa8ff; } .rv .dt-stage .is-hold { --tone: #f3b550; } .rv .dt-stage .is-planned { --tone: #c3d2d8; } .rv .dt-stage .is-muted { --tone: #8fa5ad; }
 .rv .dt-stage :is(button, input, select):focus-visible { outline: 3px solid var(--glow); outline-offset: 2px; }
 .dt-canvas { position: absolute; inset: 0; }
 .dt-canvas canvas { display: block; touch-action: pan-y; }
@@ -121,7 +121,7 @@
 .rv.is-presenting .dt-stage.is-chart { height: auto; min-height: calc(100vh - 216px); }
 /* Bright blocks on a calmer background, so they stand off the teal. Planned work is an outline: not started yet. */
 .dt-stage.is-chart { background: radial-gradient(ellipse 62% 58% at 50% 56%, rgba(72, 206, 196, .13), transparent 72%), linear-gradient(168deg, #0a3344, #0d5059 62%, #0b4450); }
-.rv .dt-stage.is-chart .is-active { --tone: #5b9dff; } .rv .dt-stage.is-chart .is-done { --tone: #52dc93; } .rv .dt-stage.is-chart .is-hold { --tone: #ffb53d; }
+.rv .dt-stage.is-chart .is-active { --tone: #5b9dff; } .rv .dt-stage.is-chart .is-done { --tone: #17955a; } .rv .dt-stage.is-chart .is-monitoring { --tone: #7fedb1; } .rv .dt-stage.is-chart .is-hold { --tone: #ffb53d; }
 .is-chart .oc-projects .is-planned, .is-chart .dt-legend .is-planned i { background: rgba(214, 232, 236, .16); box-shadow: inset 0 0 0 1.5px #a9c3ca; }
 .is-chart .dt-intro { position: static; display: flex; align-items: center; justify-content: space-between; gap: 16px 40px; flex-wrap: wrap; max-width: none; }
 .is-chart .dt-intro h2 { margin: 0; }
@@ -168,7 +168,8 @@
 .oc-projects button:hover { filter: brightness(1.15); }
 .oc-projects button { display: grid; place-items: center; }
 .dt-done { height: 62%; aspect-ratio: 1; fill: none; stroke: #06382a; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .dt-done.is-screen { height: 76%; stroke-width: 2.1; }
-.is-chart .dt-legend .is-done i { display: grid; place-items: center; width: 22px; height: 18px; }
+.is-done .dt-done { stroke: #fff; }
+.is-chart .dt-legend :is(.is-done, .is-monitoring) i { display: grid; place-items: center; width: 22px; height: 18px; }
 /* Work under way keeps moving: a light passes over each block in progress, one after another. */
 .oc-projects .is-active::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .55) 50%, transparent 75%); transform: translateX(-100%); animation: oc-pass 3.6s var(--ease) calc(1.4s + var(--at) * .16s + var(--row) * .22s) infinite; }
 @keyframes oc-pass { 45%, 100% { transform: translateX(100%); } }

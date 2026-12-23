@@ -1036,17 +1036,27 @@ describe("DTU Control Centre API", () => {
   });
 
   it("saves many project dates at once, all or none", async () => {
-    const save = (dates: object[]) => request(app).put("/api/staff/monthly-review/project-dates").set("Cookie", cookie).set("x-csrf-token", csrf).send({ dates });
+    const save = (dates: object[], phases: object[] = []) => request(app).put("/api/staff/monthly-review/project-dates").set("Cookie", cookie).set("x-csrf-token", csrf).send({ dates: dates.map(entry => ({ actualStart: null, actualEnd: null, ...entry })), phases });
     const add = db.prepare("INSERT INTO projects(project_no, name, department_name, qr_token) VALUES (?, ?, 'DTU', ?)");
     const [one, two] = ["T-DATE-1", "T-DATE-2"].map(no => Number(add.run(no, no, no).lastInsertRowid));
-    const stored = () => db.prepare("SELECT start_date, due_date FROM projects WHERE id IN (?, ?) ORDER BY id").all(one, two);
-    expect((await save([{ projectId: one, startDate: "2026-11-02", dueDate: "2026-11-30" }, { projectId: two, startDate: "2026-10-05", dueDate: null }])).status).toBe(200);
-    const saved = [{ start_date: "2026-11-02", due_date: "2026-11-30" }, { start_date: "2026-10-05", due_date: null }];
+    const stored = () => db.prepare("SELECT start_date, due_date, actual_start, actual_end FROM projects WHERE id IN (?, ?) ORDER BY id").all(one, two);
+    expect((await save([{ projectId: one, startDate: "2026-11-02", dueDate: "2026-11-30", actualStart: "2026-11-09", actualEnd: "2026-12-04" }, { projectId: two, startDate: "2026-10-05", dueDate: null }])).status).toBe(200);
+    const saved = [{ start_date: "2026-11-02", due_date: "2026-11-30", actual_start: "2026-11-09", actual_end: "2026-12-04" }, { start_date: "2026-10-05", due_date: null, actual_start: null, actual_end: null }];
     expect(stored()).toEqual(saved);
     const good = { projectId: one, startDate: "2026-09-01", dueDate: "2026-09-30" };
     expect((await save([good, { projectId: two, startDate: "2026-11-30", dueDate: "2026-11-02" }])).status).toBe(400);
     expect((await save([good, { projectId: 999999, startDate: null, dueDate: null }])).status).toBe(404);
     expect((await save([good, { projectId: two, startDate: "2026-02-30", dueDate: null }])).status).toBe(400);
+    expect((await save([{ ...good, actualStart: "2026-09-10", actualEnd: "2026-09-01" }])).status).toBe(400);
+    const group = Number(db.prepare("INSERT INTO project_groups(name) VALUES ('T-PHASES')").run().lastInsertRowid);
+    const phases = () => db.prepare("SELECT phase1_date, phase2_date, phase3_date FROM project_groups WHERE id = ?").get(group);
+    expect((await save([], [{ groupId: group, dates: ["2026-10-31", null, "2026-12-31"] }])).status).toBe(200);
+    expect(phases()).toEqual({ phase1_date: "2026-10-31", phase2_date: null, phase3_date: "2026-12-31" });
+    expect((await save([good], [{ groupId: group, dates: ["2026-12-31", null, "2026-10-31"] }])).body.error).toBe("The phases must finish in order");
+    expect((await save([good], [{ groupId: 999999, dates: [null, null, null] }])).status).toBe(404);
+    expect((await save([])).status).toBe(400);
+    expect(phases()).toMatchObject({ phase1_date: "2026-10-31" });
+    db.prepare("DELETE FROM project_groups WHERE id = ?").run(group);
     expect(stored()).toEqual(saved);
     db.prepare("DELETE FROM projects WHERE id IN (?, ?)").run(one, two);
   });

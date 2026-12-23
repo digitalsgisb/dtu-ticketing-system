@@ -22,7 +22,7 @@ import "./review/review.css";
 export type Item = { id: number; created_project_id?: number | null; project_status?: string | null; project_progress?: number | null; photos?: { id: number; created_at: string; body?: string }[]; group_id?: number | null; links?: { id: number; title: string; url: string }[]; project_no?: string; request_no?: string; name?: string; title?: string; description?: string;
   department_name: string; reporting_category: string; owner_name?: string; requester_name?: string; status: string | null;
   progress: number | null; baseline_progress?: number | null; current_update?: string; next_action?: string;
-  desired_outcome?: string; due_date?: string | null; target_date?: string; start_date?: string | null; image_id?: number;
+  desired_outcome?: string; due_date?: string | null; target_date?: string; start_date?: string | null; actual_start?: string | null; actual_end?: string | null; image_id?: number;
   month_updates?: number; is_new?: number; snapshot_at?: string; progress_updated_at?: string | null; created_at: string };
 export type Report = { portfolio: Item[]; groups: ProjectGroup[]; month: string; projects: Item[]; currentProjects: Item[]; plans: Item[]; requests: Item[]; requestPortfolio?: Item[]; roadmap?: RoadmapItem[] } & Partial<TreeData> & Partial<AttentionData>;
 export const currentMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7);
@@ -97,14 +97,14 @@ export function MonthlyReviewPage() {
   const groups = data?.groups ?? [];
   const requests = data?.requestPortfolio ?? data?.requests ?? [];
   const working = (data?.currentProjects ?? []).filter(item => item.status === "in_progress" || item.status === "on_hold").length;
-  // Banner figures: the month at a glance, from each project's last update before month end.
-  const reviewed = (data?.projects ?? []).filter(item => item.status !== "cancelled");
+  const branchItems = useMemo(() => treeItems(data, month === currentMonth()), [loadedData, overrides, month]);
+  // Banner figures: the month at a glance, from the same projects and progress as the chart.
+  const reviewed = branchItems.filter(item => item.status !== "cancelled");
   const touched = reviewed.filter(item => item.month_updates || item.is_new).length;
   const recorded = reviewed.filter(item => item.progress != null);
   const average = recorded.length ? Math.round(recorded.reduce((sum, item) => sum + item.progress!, 0) / recorded.length) : null;
   const gains = reviewed.map(gainOf).filter((value): value is number => value !== null);
   const gain = gains.length ? Math.round(gains.reduce((sum, value) => sum + value, 0) / gains.length) : null;
-  const branchItems = useMemo(() => treeItems(data, month === currentMonth()), [loadedData, overrides, month]);
   const branchData = useMemo(() => treeData(loadedData), [loadedData]);
   const day = reviewDay(month);
   const health = useMemo(() => new Map(branchItems.map(item => [item.id, healthOf(item, day)])), [branchItems, day]);
@@ -146,7 +146,7 @@ export function MonthlyReviewPage() {
       {!ready ? error ? <div className="rv-empty"><p>The review for {label} could not be loaded: {error}</p><button className="button button-secondary" onClick={() => void load()}>Try again</button></div>
         : <div className="rv-skeleton" aria-label="Loading review"><i /><i /><i /><i /><i /></div>
       : tab === "tree" ? <DigitalTree portfolios={groups} month={month} monthLabel={label} items={branchItems} data={branchData} onOpenProject={open} onReload={load} />
-      : tab === "progress" ? <ProgressTab items={data!.projects} health={health} groups={groups} onOpen={open} />
+      : tab === "progress" ? <ProgressTab items={branchItems} health={health} groups={groups} onOpen={open} />
       : tab === "now" ? <WorkingNow items={data!.currentProjects} data={branchData} groups={groups} onOpen={open} />
       : tab === "roadmap" ? <Roadmap month={month} items={data!.roadmap ?? []} projects={data!.portfolio ?? []} groups={groups} onOpenProject={open} />
       : tab === "attention" ? <NeedsAttention month={month} day={day} items={attention.attention} flags={flags} projects={data!.portfolio ?? []} save={saveAttention} onOpen={open} />

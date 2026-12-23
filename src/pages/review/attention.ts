@@ -1,6 +1,6 @@
 import type { Item } from "../MonthlyReview";
 import type { Adoption } from "./departments";
-import { change, statusTone, toDay, todayDay } from "./model";
+import { isDone, statusTone, toDay, todayDay } from "./model";
 
 export type AttentionItem = { id: number; kind: "issue" | "decision"; need: string; project_id: number | null; owner_name: string; due_date: string | null; pending?: boolean };
 export type AttentionNote = { project_id: number; need: string; owner_name: string; due_date: string | null };
@@ -22,7 +22,7 @@ export function reviewDay(month: string, today = todayDay()) {
 
 /** Progress against the share of time between the start and due dates that has passed. */
 export function healthOf(item: Item, day: number): Health {
-  if (statusTone(item.status) === "done") return { level: "green", label: "Done", behind: null, overdue: 0 };
+  if (isDone(statusTone(item.status))) return { level: "green", label: "Done", behind: null, overdue: 0 };
   const start = item.start_date ? toDay(item.start_date) : null, due = item.due_date ? toDay(item.due_date) : null;
   const overdue = due !== null ? Math.max(0, day - due) : 0;
   const planned = start === null || due === null ? null : day >= due ? 100 : day <= start ? 0 : (day - start) / (due - start) * 100;

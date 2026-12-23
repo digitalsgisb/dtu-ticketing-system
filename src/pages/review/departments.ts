@@ -1,5 +1,5 @@
 import type { Item } from "../MonthlyReview";
-import { statusTone, type Tone } from "./model";
+import { isDone, statusTone, type Tone } from "./model";
 
 export type Department = { id: number; name: string; code: string; tier: number; subtitle: string; champion_name: string | null; champion_photo: string | null };
 export type ProjectDepartment = { project_id: number; department_id: number | null; used_by: number[] };
@@ -30,7 +30,7 @@ export type Cluster = { portfolio: string | null; projects: BranchProject[]; don
 export function clusters(projects: BranchProject[], portfolios: { id: number; name: string }[]): Cluster[] {
   const groups = portfolios.map(({ id, name }) => ({ name, members: projects.filter(project => project.item.group_id === id) })).filter(group => group.members.length > 1);
   const grouped = new Set(groups.flatMap(group => group.members));
-  const cluster = (portfolio: string | null, members: BranchProject[]) => ({ portfolio, projects: members, done: members.filter(project => project.tone === "done").length });
+  const cluster = (portfolio: string | null, members: BranchProject[]) => ({ portfolio, projects: members, done: members.filter(project => isDone(project.tone)).length });
   return [cluster(null, projects.filter(project => !grouped.has(project))), ...groups.sort((a, b) => b.members.length - a.members.length).map(group => cluster(group.name, group.members))].filter(entry => entry.projects.length);
 }
 
@@ -55,7 +55,7 @@ export function adoptionTotal(entries: Adoption[]) {
   return { now, change: now != null && before != null ? now - before : null };
 }
 
-const toneOrder: Tone[] = ["active", "hold", "planned", "done", "muted"];
+const toneOrder: Tone[] = ["active", "hold", "planned", "done", "monitoring", "muted"];
 
 /** Projects as the tree shows them: today's figures for the running month, otherwise what was recorded by month end. */
 export function treeItems(report: { projects?: Item[]; portfolio?: Item[] } | null, running: boolean) {

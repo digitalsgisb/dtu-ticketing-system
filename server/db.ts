@@ -483,6 +483,11 @@ db.exec(`CREATE TABLE IF NOT EXISTS project_groups (
 ensureColumn("projects", "group_id", "INTEGER REFERENCES project_groups(id) ON DELETE SET NULL");
 // A portfolio has one QR code for every project in it, so it carries its own public token.
 ensureColumn("project_groups", "qr_token", "TEXT");
+// When a portfolio finishes each phase: 1 developing, 2 user testing, 3 handover.
+for (const phase of [1, 2, 3]) ensureColumn("project_groups", `phase${phase}_date`, "TEXT");
+// start_date and due_date are the plan; these are when the work really started and finished.
+ensureColumn("projects", "actual_start", "TEXT");
+ensureColumn("projects", "actual_end", "TEXT");
 {
   const missing = db.prepare("SELECT id FROM project_groups WHERE qr_token IS NULL").all() as { id: number }[];
   const setToken = db.prepare("UPDATE project_groups SET qr_token = ? WHERE id = ?");

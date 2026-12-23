@@ -120,7 +120,7 @@ it("puts work under its department in the chart's order, with unplaced work last
 
 it("places roadmap items and dated projects in portfolio bands", async () => {
   await render("roadmap");
-  const bands = [...host.querySelectorAll(".rv-gantt-band")].map(band => [band.querySelector(".rv-gantt-band-title")?.textContent, [...band.querySelectorAll(".rv-gantt-title")].map(title => title.textContent)]);
+  const bands = [...host.querySelectorAll(".rv-gantt-band")].map(band => [band.querySelector(".rv-fold, .rv-gantt-band-title")?.textContent, [...band.querySelectorAll(".rv-gantt-title")].map(title => title.textContent)]);
   expect(bands).toEqual([["Safety Digital", ["Hayari Hattoo", "Red Tag go-live"]], ["Individual projects", ["Future portal"]], ["Other plans", ["Integrate System Monitor"]]]);
   expect(host.querySelector(".rv-milestone")?.getAttribute("aria-label")).toContain("Red Tag go-live");
   expect(host.querySelector(".rv-gantt-bar.is-project")).not.toBeNull();
@@ -164,15 +164,42 @@ it("fills in many project dates at once, and puts them back when the server refu
   const field = (label: string) => document.querySelector<HTMLInputElement>(`.rv-dates [aria-label="${label}"]`)!;
   await click("Add dates");
   await type(field("Start of Red Tag"), "2026-12-20"); await type(field("End of Red Tag"), "2026-12-01");
-  expect(document.querySelector(".rv-dates [role=alert]")).not.toBeNull(); expect(button("Save 1 project")!.disabled).toBe(true);
+  expect(document.querySelector(".rv-dates [role=alert]")).not.toBeNull(); expect(button("Save 1 change")!.disabled).toBe(true);
   await type(field("End of Red Tag"), "2026-12-31"); await type(field("Start of New portal"), "2026-12-01");
-  await click("Save 2 projects");
+  await click("Save 2 changes");
   expect(titles()).not.toContain("Red Tag"); expect(document.querySelector(".pg-toast")?.textContent).toContain("The dates were not saved");
   refuse = false;
   await click("Edit again"); expect(field("Start of Red Tag").value).toBe("2026-12-20");
-  await click("Save 2 projects"); expect(titles()).toContain("Red Tag");
+  await click("Save 2 changes"); expect(titles()).toContain("Red Tag");
   const sent = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PUT").at(-1)!;
-  expect(JSON.parse(String(sent[1]!.body)).dates).toEqual(expect.arrayContaining([{ projectId: 2, startDate: "2026-12-20", dueDate: "2026-12-31" }, { projectId: 5, startDate: "2026-12-01", dueDate: null }]));
+  expect(JSON.parse(String(sent[1]!.body)).dates).toEqual(expect.arrayContaining([{ projectId: 2, startDate: "2026-12-20", dueDate: "2026-12-31", actualStart: null, actualEnd: null }, { projectId: 5, startDate: "2026-12-01", dueDate: null, actualStart: null, actualEnd: null }]));
+});
+
+it("draws each project's plan over its actual dates, with work under way running up to today", () => {
+  const dates = { start_date: "2026-11-02", due_date: "2026-11-20", actual_start: "2026-11-09" }, today = toDay("2026-12-10");
+  const span = (from: string, to: string) => ({ start: toDay(from), end: toDay(to) });
+  const project = (id: number, status: string, more = {}) => ({ ...base, id, name: status, status, ...dates, ...more });
+  const { bands } = roadmapBands([], [project(50, "in_progress"), project(51, "completed", { actual_end: "2026-11-27" }), project(52, "completed"), project(53, "on_hold", { start_date: null, due_date: null })], [], today);
+  const bar = (id: number) => bands[0].bars.find(entry => entry.project?.id === id)!;
+  expect(bar(50)).toMatchObject({ planned: span("2026-11-02", "2026-11-20"), actual: span("2026-11-09", "2026-12-10"), ...span("2026-11-02", "2026-12-10") });
+  expect(bar(51).actual).toEqual(span("2026-11-09", "2026-11-27"));
+  expect(bar(52).actual).toBeUndefined();
+  expect(bar(53).planned).toBeUndefined(); expect(bar(53).actual).toEqual(span("2026-11-09", "2026-12-10"));
+});
+
+it("shows a portfolio as one bar with its phases and folds its projects away", async () => {
+  const phases = { phase1_date: "2026-11-30", phase2_date: "2026-12-31", phase3_date: "2027-01-31" };
+  vi.mocked(api).mockImplementation(async () => { const data = report(); return { ...data, groups: data.groups.map((group: object) => ({ ...group, ...phases })) }; });
+  await render("roadmap");
+  const row = () => host.querySelector(".is-portfolio")!;
+  expect([...row().querySelectorAll(".rv-phase")].map(mark => mark.textContent)).toEqual(["Phase 1Developing", "Phase 2User testing", "Phase 3Handover"]);
+  expect(row().querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toContain("phase 3 Handover finishes 31 Jan");
+  expect(row().textContent).not.toContain("%"); expect(host.querySelectorAll(".rv-phase")).toHaveLength(3);
+  const titles = () => [...host.querySelectorAll(".rv-gantt-title")].map(title => title.textContent);
+  expect(titles()).toContain("Hayari Hattoo");
+  await act(async () => row().querySelector<HTMLButtonElement>(".rv-fold")!.click());
+  expect(row().querySelector(".rv-fold")!.getAttribute("aria-expanded")).toBe("false");
+  expect(titles()).not.toContain("Hayari Hattoo"); expect(titles()).toContain("Future portal");
 });
 
 it("adds a roadmap item at once and takes it back with an edit option when the server refuses", async () => {

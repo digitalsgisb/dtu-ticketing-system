@@ -1,7 +1,7 @@
 /* Monthly review: plain white, dark ink, colour only where it means a status. */
 .rv, .rv-panel {
   --ink: #0a2940; --dtu: #126b72; --dtu-cyan: #2cb8b2; --dtu-fill: linear-gradient(90deg, #18748a, #2cb8b2); --muted: #52626d; --quiet: #7d8b94; --line: #e3e8eb; --page: #f4f6f7;
-  --done: #1f8a5b; --active: #2f6fd0; --hold: #c2801a; --planned: #8a97a0; --portfolio: #142430;
+  --done: #14713f; --monitoring: #4cc38a; --active: #2f6fd0; --hold: #c2801a; --planned: #8a97a0; --portfolio: #142430;
   --tone: var(--planned);
   --ease: cubic-bezier(.45, 0, .25, 1);
   --glass: linear-gradient(150deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .56));
@@ -19,6 +19,7 @@
 @keyframes rv-drift { 0% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.08); } 100% { transform: translate3d(-4vmax, 7vmax, 0) scale(.96); } }
 .rv-glass, .rv-table-wrap, .rv-gantt, .rv-work, .rv-empty, .rv-requests .request-overview { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
 .rv .is-done, .rv-panel .is-done { --tone: var(--done); }
+.rv .is-monitoring, .rv-panel .is-monitoring { --tone: var(--monitoring); }
 .rv .is-active, .rv-panel .is-active { --tone: var(--active); }
 .rv .is-hold, .rv-panel .is-hold { --tone: var(--hold); }
 .rv .is-planned, .rv-panel .is-planned, .rv .is-muted { --tone: var(--planned); }
@@ -142,26 +143,24 @@
 .rv-work-departments.is-compact { margin-top: 16px; animation: rv-enter .34s var(--ease) both; }
 
 /* Roadmap */
-/* DTU colours: turquoise is moving, deep teal is done, clear glass is not started; amber only warns that work is on hold. */
+/* A project has two bars: its plan in green, and what really happened in orange. Status colours are left for the dot beside its name. */
 .rv-roadmap { position: relative; container-type: inline-size; }
-.rv .rv-roadmap .is-active { --tone: #1b9a9c; --bar: linear-gradient(100deg, rgba(20, 128, 142, .9), rgba(48, 192, 184, .84)); --on-bar: #fff; }
-.rv .rv-roadmap .is-done { --tone: #0c4a5c; --bar: linear-gradient(100deg, rgba(8, 52, 70, .92), rgba(20, 98, 112, .86)); --on-bar: #fff; }
-.rv .rv-roadmap .is-hold { --tone: #c2801a; --bar: linear-gradient(100deg, rgba(186, 114, 12, .9), rgba(224, 160, 56, .86)); --on-bar: #fff; }
-.rv .rv-roadmap .is-planned { --tone: #6fb9b8; --bar: linear-gradient(100deg, rgba(214, 242, 240, .8), rgba(255, 255, 255, .62)); --on-bar: #0c4a5c; }
+.rv-roadmap .is-plan { --bar: linear-gradient(100deg, rgba(20, 126, 76, .95), rgba(44, 168, 108, .92)); --on-bar: #fff; }
+.rv-roadmap .is-actual { --bar: linear-gradient(100deg, rgba(242, 138, 78, .95), rgba(250, 178, 134, .92)); --on-bar: #431b05; }
 .rv-roadmap-tools { gap: 14px 26px; }
 .rv-range { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; }
 .rv-range > button:not(.rv-text-button) { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); font-size: 20px; line-height: 1; color: var(--ink); cursor: pointer; transition: background-color .25s var(--ease); }
 .rv-range > button:not(.rv-text-button):hover { background: #fff; }
 .rv-legend { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
 .rv-legend span { display: inline-flex; align-items: center; gap: 7px; }
-.rv-legend span::before { content: ""; width: 24px; height: 12px; border-radius: 6px; background: var(--bar); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 60%, #fff); }
-.rv-legend { flex-wrap: wrap; } .rv-legend .is-item::before { background: none; border: 1.5px dashed #1b9a9c; box-shadow: none; }
+.rv-legend span::before { content: ""; width: 24px; height: 12px; border-radius: 6px; background: var(--bar); }
+.rv-legend { flex-wrap: wrap; } .rv-legend .is-item::before { background: none; border: 1.5px dashed var(--active); box-shadow: none; }
 .rv-add { padding: 9px 16px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #18748a, #249b98); color: #fff; font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; transition: transform .25s var(--ease), opacity .25s var(--ease); animation: rv-enter .3s var(--ease) both; }
 .rv-add:hover { opacity: .88; }
 .rv-add::before { content: "+"; margin-right: 7px; font-weight: 700; }
 .rv-gantt { --rv-label: 270px; border-radius: 16px; overflow-x: auto; }
 .rv-gantt-head, .rv-gantt-row { display: grid; grid-template-columns: var(--rv-label) minmax(720px, 1fr); }
-.rv-gantt-head { position: sticky; top: 0; z-index: 2; background: rgba(255, 255, 255, .6); border-bottom: 1px solid var(--line); }
+.rv-gantt-head { position: sticky; top: 0; z-index: 4; background: rgba(255, 255, 255, .6); border-bottom: 1px solid var(--line); }
 .rv-gantt-corner { border-right: 1px solid var(--line); }
 /* Where the whole timeline fits, the months and weeks stay under the top bar while the page scrolls. Narrower, the chart scrolls sideways instead. */
 @container (min-width: 992px) {
@@ -174,7 +173,7 @@
 .rv-scale-month { position: absolute; top: 0; height: 28px; padding: 6px 10px 0; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; border-left: 1px solid var(--line); }
 .rv-week { position: absolute; top: 28px; height: 30px; padding-top: 6px; text-align: center; font-size: 12px; color: var(--quiet); border-left: 1px solid var(--line); }
 .rv-week.is-now { color: #b54646; font-weight: 700; }
-.rv-gantt-body { position: relative; min-width: calc(var(--rv-label) + 720px); }
+.rv-gantt-body { position: relative; padding-top: 24px; min-width: calc(var(--rv-label) + 720px); }
 .rv-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid #c94b4b; z-index: 1; pointer-events: none; }
 .rv-today span { position: absolute; top: 4px; left: 5px; font-size: 12px; font-weight: 700; color: #b54646; background: #fff; padding: 0 4px; border-radius: 4px; }
 .rv-gantt-band-title { position: sticky; left: 0; width: max-content; padding: 14px 18px 6px; font-size: 14px; font-weight: 750; color: var(--dtu); }
@@ -189,6 +188,28 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-gantt-label small { font-size: 13px; color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-gantt-bar { position: absolute; top: calc(50% - 15px); height: 30px; display: flex; align-items: center; padding: 0 13px; border: 0; border-radius: 15px; background: var(--bar); color: var(--on-bar); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 55%, rgba(255, 255, 255, .7)), inset 0 1.5px 1px rgba(255, 255, 255, .6), inset 0 -5px 9px rgba(255, 255, 255, .14), 0 5px 14px color-mix(in srgb, var(--tone) 28%, transparent); -webkit-backdrop-filter: blur(8px) saturate(160%); backdrop-filter: blur(8px) saturate(160%); font: inherit; font-size: 13px; font-weight: 650; overflow: hidden; touch-action: none; transition: filter .25s var(--ease), box-shadow .25s var(--ease); animation: rv-fill .6s var(--ease) both; transform-origin: left; }
 .rv-gantt-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+/* A project's plan sits above what really happened. */
+.rv-gantt-bar.is-project { height: 21px; padding: 0 10px; border-radius: 11px; font-size: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45), 0 3px 9px rgba(8, 52, 70, .12); container-type: inline-size; }
+.rv-gantt-bar.is-plan { top: 7px; } .rv-gantt-bar.is-actual { top: 32px; }
+.rv-gantt-row:has(.is-project) { min-height: 60px; }
+.rv-gantt-status::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; background: var(--tone); }
+/* A bar too short for its dates shows none; the hover card has them. */
+@container (max-width: 96px) { .rv-gantt-bar > span { display: none; } }
+@container (max-width: 172px) { :is(.rv-gantt-bar, .rv-portfolio-bar) > .is-long { display: none; } }
+
+/* The portfolio: one long bar over its projects, with a line where each phase finishes. */
+.rv-gantt-row.is-portfolio { min-height: 96px; background: rgba(18, 107, 114, .07); }
+.is-portfolio .rv-gantt-label { z-index: 3; gap: 6px; background: #eaf3f3; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.rv-fold { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 14px; border: 1px solid #fff; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 3px 12px rgba(8, 52, 70, .1); font: inherit; font-size: 16px; font-weight: 750; line-height: 1.25; text-align: left; color: var(--dtu); cursor: pointer; }
+.rv-fold:disabled { cursor: default; } .rv-fold:disabled i { visibility: hidden; } .rv-fold:not(:disabled):hover { background: #fff; }
+.rv-fold i { flex: none; width: 9px; height: 9px; margin: -4px 3px 0 0; border: solid var(--dtu-cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .25s var(--ease); } .rv-fold[aria-expanded="false"] i { transform: rotate(-45deg); }
+.is-portfolio .rv-text-button { justify-self: start; align-self: start; padding: 0 2px; font-size: 13px; }
+.rv-portfolio-bar { container-type: inline-size; position: absolute; bottom: 12px; height: 38px; display: flex; align-items: center; padding: 0 16px; border-radius: 19px; background: linear-gradient(100deg, rgba(14, 92, 112, .94), rgba(44, 184, 178, .9)); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), inset 0 1.5px 1px rgba(255, 255, 255, .5), 0 5px 14px rgba(18, 107, 114, .24); }
+.rv-portfolio-bar.is-cut-start { border-top-left-radius: 0; border-bottom-left-radius: 0; } .rv-portfolio-bar.is-cut-end { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.rv-phase { position: absolute; z-index: 2; top: 7px; bottom: 6px; width: 0; text-align: center; white-space: nowrap; font-size: 12px; line-height: 1.25; color: var(--muted); }
+.rv-phase b, .rv-phase span { display: block; width: max-content; padding: 0 5px; background: #eaf3f3; transform: translateX(-50%); } .rv-phase b { font-size: 13px; color: var(--ink); }
+.rv-phase.is-last :is(b, span) { transform: translateX(-100%); }
+.rv-phase::after { content: ""; position: absolute; top: 33px; bottom: 0; left: -1.5px; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 0 1px rgba(8, 52, 70, .5); }
 /* A sheen along the top edge, as light catches glass. */
 .rv-gantt-bar::before { content: ""; position: absolute; inset: 2px 8px auto; height: 9px; border-radius: 9px; background: linear-gradient(rgba(255, 255, 255, .42), rgba(255, 255, 255, 0)); pointer-events: none; }
 .rv-gantt-bar.is-item::before { content: none; } .rv-gantt-bar.is-cut-start::before { left: 0; border-top-left-radius: 0; } .rv-gantt-bar.is-cut-end::before { right: 0; border-top-right-radius: 0; }
@@ -210,17 +231,21 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-tip strong { display: block; font-size: 16px; line-height: 1.35; } .rv-tip p { margin: 0; }
 .rv-tip-status { display: flex; align-items: center; gap: 8px; margin-top: 6px !important; font-size: 15px; font-weight: 650; color: #0c4a5c; }
 .rv-tip-status i { width: 11px; height: 11px; border-radius: 50%; background: var(--tone); } .rv-tip-status b { margin-left: auto; }
+.rv-tip-dates { display: grid; gap: 4px; margin: 10px 0 0; font-size: 15px; } .rv-tip-dates > div { display: grid; grid-template-columns: 90px 1fr; } .rv-tip-dates dd { margin: 0; font-weight: 650; }
+.rv-tip-dates dt::before { content: ""; display: inline-block; width: 14px; height: 9px; margin-right: 7px; border-radius: 5px; background: var(--bar); } .rv-tip-dates em { display: block; font-style: normal; color: #b54646; }
 .rv-tip-update { margin-top: 9px !important; font-size: 15px; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 .rv-tip small { display: block; margin-top: 9px; font-size: 13px; color: var(--muted); }
 @media (hover: none) { .rv-tip { display: none; } }
 .rv-gantt-body > .rv-empty { margin: 24px; }
-.rv-dates ul { list-style: none; margin: 0; padding: 0; max-height: min(56vh, 560px); overflow-y: auto; }
-.rv-dates li { display: grid; grid-template-columns: minmax(0, 1fr) 150px 150px; align-items: end; gap: 6px 12px; padding: 12px 6px 12px 2px; border-top: 1px solid rgba(20, 36, 48, .1); }
-.rv-dates li:first-child { border-top: 0; }
-.rv-dates li > div { align-self: center; display: grid; gap: 2px; } .rv-dates strong { font-size: 15px; line-height: 1.35; }
-.rv-dates small { font-size: 13px; color: #52626d; } .rv-dates label { min-width: 0; font-size: 13px; } .rv-dates input { width: 100%; min-width: 0; }
-.rv-dates [aria-invalid="true"] { border-color: #b54646; } .rv-dates p { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #b54646; }
-@media (max-width: 640px) { .rv-dates li { grid-template-columns: 1fr 1fr; } .rv-dates li > div { grid-column: 1 / -1; } }
+.rv-dates-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; } .rv-dates-help p { margin: 0; font-size: 14px; color: #52626d; }
+.rv-dates-list { max-height: min(60vh, 620px); overflow-y: auto; }
+.rv-dates h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 8px; border-radius: 8px; background: #e7f4f3; font-size: 16px; color: #126b72; } .rv-dates section + section { margin-top: 18px; }
+.rv-dates-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 136px); align-items: end; gap: 6px 10px; padding: 11px 8px; border-top: 1px solid rgba(20, 36, 48, .1); } .rv-dates-row.is-phases { grid-template-columns: minmax(0, 1fr) repeat(3, 136px); border-top: 0; }
+.rv-dates-row > div { align-self: center; display: grid; gap: 2px; } .rv-dates strong { font-size: 15px; line-height: 1.35; }
+.rv-dates small { font-size: 13px; color: #52626d; } .rv-dates label { min-width: 0; font-size: 13px; } .rv-dates input { width: 100%; min-width: 0; padding-inline: 8px; font-size: 14px; }
+.rv-dates .is-plan input { border-bottom: 2px solid #2ca86c; } .rv-dates .is-actual input { border-bottom: 2px solid #f28a4e; }
+.rv-dates [aria-invalid="true"] { border-color: #b54646 !important; } .rv-dates-row p { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #b54646; }
+@media (max-width: 760px) { .rv-dates-row, .rv-dates-row.is-phases { grid-template-columns: 1fr 1fr; } .rv-dates-row > div { grid-column: 1 / -1; } }
 .rv-editor-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .rv-editor-hint { margin: -6px 0 0; font-size: 13px; color: var(--muted, #52626d); }
 .rv-editor-hint:has(+ label) { margin-bottom: 0; }
@@ -229,7 +254,7 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-delete.is-confirming { background: #b54646 !important; color: #fff !important; border-color: #b54646 !important; }
 
 /* Red, amber, green: how a project is doing against its dates. */
-.rv .is-red { --tone: #c43d3d; } .rv .is-amber { --tone: #d08a12; } .rv .is-green { --tone: var(--done); } .rv .is-grey { --tone: #aab4ba; }
+.rv .is-red { --tone: #c43d3d; } .rv .is-amber { --tone: #d08a12; } .rv .is-green { --tone: #1f8a5b; } .rv .is-grey { --tone: #aab4ba; }
 .rv-plan { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; white-space: nowrap; color: color-mix(in srgb, var(--tone) 78%, #000); }
 .rv-plan::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--tone); }
 .rv-plan.is-grey { font-weight: 500; color: var(--quiet); }
@@ -317,5 +342,5 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rv-banner, .rv-banner::after, .rv-banner-bar i, .rv-panel, .rv-panel-backdrop, .rv-skeleton i, .rv-backdrop i, .rv-content, .rv-bar i, .rv-gantt-bar, .rv-tip, .rv-row.is-child, .rv-add, .rv-work-departments.is-compact { animation: none; }
-  .rv-bar i, .rv-caret, .rv-tab-indicator, .rv-work { transition: none; }
+  .rv-bar i, .rv-caret, .rv-fold i, .rv-tab-indicator, .rv-work { transition: none; }
 }
