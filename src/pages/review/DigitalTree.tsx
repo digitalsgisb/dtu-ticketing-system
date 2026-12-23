@@ -11,7 +11,7 @@ import type { Tree } from "./treeShared";
 import "./digital-tree.css";
 
 const noPortfolios: { id: number; name: string }[] = [];
-const legend: Tone[] = ["active", "hold", "planned", "done", "monitoring"];
+const legend: Tone[] = ["active", "hold", "planned", "done", "monitoring", "prototype"];
 const media = (query: string) => window.matchMedia?.(query).matches ?? false;
 
 function Champion({ department }: { department: Department }) {

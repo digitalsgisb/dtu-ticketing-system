@@ -12,7 +12,7 @@ import { TaskProgress } from "../components/TaskProgress";
 import { IotHealthPanel } from "./IotHealth";
 
 type WallboardView = "overview" | "projects" | "tickets" | "health";
-const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
+const completeLikeProjectStatuses = new Set(["complete_monitoring", "prototype", "completed"]);
 const wallboardPageSize = 4;
 
 export function WallboardPage() {
@@ -307,6 +307,7 @@ function WallboardFullView({ view, data, t, newTicketIds, onBack, onSelectWork }
     { title: "On hold", statuses: ["on_hold"] },
     { title: "Planned", statuses: ["planned"] },
     { title: "Monitoring", statuses: ["complete_monitoring"] },
+    { title: "Prototype complete", statuses: ["prototype"] },
     { title: "Completed", statuses: ["completed"] }
   ];
   const ticketGroups = [

@@ -1049,16 +1049,27 @@ describe("DTU Control Centre API", () => {
     expect((await save([good, { projectId: two, startDate: "2026-02-30", dueDate: null }])).status).toBe(400);
     expect((await save([{ ...good, actualStart: "2026-09-10", actualEnd: "2026-09-01" }])).status).toBe(400);
     const group = Number(db.prepare("INSERT INTO project_groups(name) VALUES ('T-PHASES')").run().lastInsertRowid);
-    const phases = () => db.prepare("SELECT phase1_date, phase2_date, phase3_date FROM project_groups WHERE id = ?").get(group);
-    expect((await save([], [{ groupId: group, dates: ["2026-10-31", null, "2026-12-31"] }])).status).toBe(200);
-    expect(phases()).toEqual({ phase1_date: "2026-10-31", phase2_date: null, phase3_date: "2026-12-31" });
-    expect((await save([good], [{ groupId: group, dates: ["2026-12-31", null, "2026-10-31"] }])).body.error).toBe("The phases must start in order");
-    expect((await save([good], [{ groupId: 999999, dates: [null, null, null] }])).status).toBe(404);
+    const phases = () => db.prepare("SELECT phase1_date, phase2_date, phase3_date, due_date FROM project_groups WHERE id = ?").get(group);
+    expect((await save([], [{ groupId: group, dates: ["2026-10-31", null, "2026-12-31"], dueDate: "2027-01-31" }])).status).toBe(200);
+    expect(phases()).toEqual({ phase1_date: "2026-10-31", phase2_date: null, phase3_date: "2026-12-31", due_date: "2027-01-31" });
+    expect((await save([good], [{ groupId: group, dates: ["2026-12-31", null, "2026-10-31"], dueDate: null }])).body.error).toBe("The phases must start in order, before the due date");
+    expect((await save([good], [{ groupId: group, dates: [null, null, "2026-12-31"], dueDate: "2026-12-01" }])).status).toBe(400);
+    expect((await save([good], [{ groupId: 999999, dates: [null, null, null], dueDate: null }])).status).toBe(404);
     expect((await save([])).status).toBe(400);
     expect(phases()).toMatchObject({ phase1_date: "2026-10-31" });
     db.prepare("DELETE FROM project_groups WHERE id = ?").run(group);
     expect(stored()).toEqual(saved);
     db.prepare("DELETE FROM projects WHERE id IN (?, ?)").run(one, two);
+  });
+
+  it("marks a project's prototype as complete, at 100% and in its history", async () => {
+    const id = Number(db.prepare("INSERT INTO projects(project_no, name, department_name, qr_token, status, progress) VALUES ('T-PROTO', 'Proto', 'DTU', 'T-PROTO', 'in_progress', 90)").run().lastInsertRowid);
+    const saved = await request(app).patch(`/api/staff/projects/${id}/progress`).set("Cookie", cookie).set("x-csrf-token", csrf).field("currentUpdate", "Prototype works").field("status", "prototype").field("progress", "90");
+    expect(saved.status).toBeLessThan(300);
+    expect(db.prepare("SELECT status, progress FROM projects WHERE id = ?").get(id)).toEqual({ status: "prototype", progress: 100 });
+    expect(db.prepare("SELECT status, progress FROM project_updates WHERE project_id = ?").get(id)).toEqual({ status: "prototype", progress: 100 });
+    expect(() => db.prepare("UPDATE projects SET status = 'nonsense' WHERE id = ?").run(id)).toThrow();
+    db.prepare("DELETE FROM projects WHERE id = ?").run(id);
   });
 
   it("places projects on departments and keeps champions and monthly adoption for the Digital Tree", async () => {

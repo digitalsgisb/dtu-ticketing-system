@@ -2,22 +2,23 @@ import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
 
 /** The colour a status is shown in: colour means status, nothing else. */
-export type Tone = "done" | "monitoring" | "active" | "hold" | "planned" | "muted";
+export type Tone = "done" | "monitoring" | "prototype" | "active" | "hold" | "planned" | "muted";
 export function statusTone(status?: string | null): Tone {
   if (status === "completed") return "done";
   if (status === "complete_monitoring") return "monitoring";
+  if (status === "prototype") return "prototype";
   if (status === "in_progress") return "active";
   if (status === "on_hold") return "hold";
   if (status === "planned") return "planned";
   return "muted";
 }
-/** Finished work: completed, or completed and being monitored. */
-export const isDone = (tone: Tone) => tone === "done" || tone === "monitoring";
+/** Finished work: completed, completed and being monitored, or a finished prototype. */
+export const isDone = (tone: Tone) => tone === "done" || tone === "monitoring" || tone === "prototype";
 export function statusLabel(status?: string | null) {
-  return ({ completed: "Completed", complete_monitoring: "Monitoring", in_progress: "In progress", on_hold: "On hold", planned: "Planned", cancelled: "Cancelled" } as Record<string, string>)[status ?? ""] ?? "No status";
+  return ({ completed: "Completed", complete_monitoring: "Monitoring", prototype: "Prototype complete", in_progress: "In progress", on_hold: "On hold", planned: "Planned", cancelled: "Cancelled" } as Record<string, string>)[status ?? ""] ?? "No status";
 }
 
-export const toneLabel: Record<Tone, string> = { done: "Completed", monitoring: "Monitoring", active: "In progress", hold: "On hold", planned: "Planned", muted: "No status" };
+export const toneLabel: Record<Tone, string> = { done: "Completed", monitoring: "Monitoring", prototype: "Prototype", active: "In progress", hold: "On hold", planned: "Planned", muted: "No status" };
 export const change = (item: Item) => item.progress != null && item.baseline_progress != null ? item.progress - item.baseline_progress : null;
 const average = (values: number[]) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length) : null;
 
@@ -43,7 +44,7 @@ export function progressRows(items: Item[], groups: ProjectGroup[]) {
 export function statusMix(members: Item[]) {
   const counts = new Map<Tone, number>();
   members.forEach(member => counts.set(statusTone(member.status), (counts.get(statusTone(member.status)) ?? 0) + 1));
-  return (["hold", "active", "planned", "done", "monitoring", "muted"] as Tone[]).flatMap(tone => counts.get(tone) ? [{ tone, count: counts.get(tone)! }] : []);
+  return (["hold", "active", "planned", "done", "monitoring", "prototype", "muted"] as Tone[]).flatMap(tone => counts.get(tone) ? [{ tone, count: counts.get(tone)! }] : []);
 }
 
 // ---- Roadmap time maths (all dates are plain YYYY-MM-DD in UTC so a day is always 24h) ----
@@ -95,13 +96,14 @@ export const plannedSpan = (project: Item) => spanOf(dayOf(project.start_date), 
 /** A project's bar covers its plan and its actual dates together. */
 export type RoadmapBar = { planned?: Span; actual?: Span; key: string; title: string; note?: string; start: number; end: number | null; tone: Tone; kind: "item" | "project"; item?: RoadmapItem; project?: Item };
 export type Phase = { number: number; name: string } & Span;
-/** A portfolio from its first project to its last, split into phases. Phases without a saved date are estimated: the last two weeks are Handover, and the time before it is one fifth Research, half Develop and the rest User testing. */
-export function portfolioPlan(group: ProjectGroup, projects: Item[], today = todayDay()): { span?: Span; phases: Phase[] } {
+/** A portfolio from its first project to its due date, or to its last project without one, split into phases. Phases without a saved date are estimated: the last two weeks are Handover, and the time before it is one fifth Research, half Develop and the rest User testing. */
+export function portfolioPlan(group: ProjectGroup, projects: Item[], today = todayDay()): { span?: Span; phases: Phase[]; over: number } {
   const spans = projects.filter(project => project.group_id === group.id && project.status !== "cancelled").flatMap(project => [plannedSpan(project), actualSpan(project, today)]).filter(span => span !== undefined);
-  if (!spans.length) return { phases: [] };
+  if (!spans.length) return { phases: [], over: 0 };
   const saved = phaseDates(group).map(dayOf), start = Math.min(...spans.map(span => span.start));
-  // Handover always gets its two weeks, even when it starts as the last project ends.
-  const end = Math.max(...spans.map(span => span.end), saved[2] === null ? 0 : saved[2] + handoverDays - 1);
+  const due = dayOf(group.due_date), lastEnd = Math.max(...spans.map(span => span.end));
+  // Without a due date, handover still gets its two weeks when it starts as the last project ends.
+  const end = due !== null ? Math.max(start, due) : Math.max(lastEnd, saved[2] === null ? 0 : saved[2] + handoverDays - 1);
   const length = end - start + 1, handover = saved[2] ?? end + 1 - (length >= handoverDays * 2 ? handoverDays : Math.floor(length / 4));
   const estimates = [start + Math.round((handover - start) * .2), start + Math.round((handover - start) * .7), handover];
   const starts = [start];
@@ -110,10 +112,10 @@ export function portfolioPlan(group: ProjectGroup, projects: Item[], today = tod
     const next = saved.slice(index + 1).find(day => day !== null) ?? end;
     starts.push(Math.min(end, Math.max(starts[index], saved[index] ?? Math.min(estimate, next))));
   });
-  return { span: { start, end }, phases: starts.map((day, index) => ({ number: index + 1, name: phaseNames[index], start: day, end: Math.max(day, (starts[index + 1] ?? end + 1) - 1) })) };
+  return { span: { start, end }, over: due === null ? 0 : Math.max(0, lastEnd - end), phases: starts.map((day, index) => ({ number: index + 1, name: phaseNames[index], start: day, end: Math.max(day, (starts[index + 1] ?? end + 1) - 1) })) };
 }
-/** `portfolio.span` runs from its first project to its last, phases included; missing when nothing is dated. */
-export type RoadmapBand = { portfolio?: { group: ProjectGroup; span?: Span; phases: Phase[] }; key: string; title: string; bars: RoadmapBar[] };
+/** `portfolio.span` is missing when none of its projects is dated; `over` is how many days its projects run past its due date. */
+export type RoadmapBand = { portfolio?: { group: ProjectGroup; span?: Span; phases: Phase[]; over: number }; key: string; title: string; bars: RoadmapBar[] };
 const itemTone = (state: RoadmapItem["state"]): Tone => state === "done" ? "done" : state === "in_progress" ? "active" : "planned";
 
 /** One band per portfolio, then projects outside portfolios, then items linked to nothing. */

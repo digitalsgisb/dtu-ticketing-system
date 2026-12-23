@@ -60,7 +60,7 @@ it("opens on the organisation chart and moves between departments with the keybo
   expect([...host.querySelectorAll(".oc-division > ul > li")].map(entry => entry.querySelectorAll(".oc-projects li").length)).toEqual([2, 1, 0]);
   expect(host.querySelector(".oc-card.is-bare")!.textContent).toBe("BDNone yet");
   // Finished work wears a tick, and a screen while it is still being monitored.
-  expect([...host.querySelectorAll(".dt-legend li")].map(entry => entry.textContent)).toEqual(["In progress 1", "On hold 1", "Planned 0", "Completed 0", "Monitoring 0"]);
+  expect([...host.querySelectorAll(".dt-legend li")].map(entry => entry.textContent)).toEqual(["In progress 1", "On hold 1", "Planned 0", "Completed 0", "Monitoring 0", "Prototype 0"]);
   // Blocks carry no name; pointing at one shows it, and only a department with a champion wears a crown.
   const block = host.querySelector<HTMLElement>(".oc-projects button")!;
   expect(block.textContent).toBe(""); expect(host.querySelectorAll(".oc .dt-crown")).toHaveLength(1);

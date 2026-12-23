@@ -4,7 +4,7 @@ import { ease, frameJudge, mix, tierOf, type Tree, type TreeBranch, type TreeOpt
 
 
 /** Same statuses as the bars, brightened for the dark stage. */
-export const lightColour: Record<Tone, string> = { done: "#1fa866", monitoring: "#8df2bf", active: "#6aa8ff", hold: "#f3b550", planned: "#c3d2d8", muted: "#8fa5ad" };
+export const lightColour: Record<Tone, string> = { done: "#1fa866", monitoring: "#8df2bf", prototype: "#c3a4ff", active: "#6aa8ff", hold: "#f3b550", planned: "#c3d2d8", muted: "#8fa5ad" };
 
 const tiers: Record<number, { y: number; length: number; width: number; turn: number; focus: number }> = {
   1: { y: 4.6, length: 11.4, width: 3, turn: .35, focus: 28 },

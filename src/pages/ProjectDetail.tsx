@@ -17,12 +17,13 @@ import { LogIcon, PencilIcon, PlusIcon, QrIcon } from "../components/Icons";
 import { DtuLog } from "../components/DtuLog";
 import { logSummaryLine, type ProjectLog } from "../dtuLog";
 
-const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
+const completeLikeProjectStatuses = new Set(["complete_monitoring", "prototype", "completed"]);
 const projectStatusOptions = [
   ["planned", "Planned"],
   ["in_progress", "In progress"],
   ["on_hold", "On hold"],
   ["complete_monitoring", "Complete and Monitoring"],
+  ["prototype", "Prototype complete"],
   ["completed", "Completed"]
 ] as const;
 const projectLinkSlotCount = 4;
@@ -332,7 +333,7 @@ ${text}` : text).slice(0, 1000) }));
   const setProgress = (value: number) => {
     const progress = Math.max(0, Math.min(100, value));
     const status = progress === 100
-      ? (form.status === "completed" ? "completed" : "complete_monitoring")
+      ? (completeLikeProjectStatuses.has(form.status) ? form.status : "complete_monitoring")
       : completeLikeProjectStatuses.has(form.status) ? "in_progress" : form.status;
     setForm({ ...form, progress, status });
   };

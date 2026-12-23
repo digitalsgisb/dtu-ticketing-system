@@ -1,7 +1,7 @@
 /* Monthly review: plain white, dark ink, colour only where it means a status. */
 .rv, .rv-panel {
   --ink: #0a2940; --dtu: #126b72; --dtu-cyan: #2cb8b2; --dtu-fill: linear-gradient(90deg, #18748a, #2cb8b2); --muted: #52626d; --quiet: #7d8b94; --line: #e3e8eb; --page: #f4f6f7;
-  --done: #14713f; --monitoring: #4cc38a; --active: #2f6fd0; --hold: #c2801a; --planned: #8a97a0; --portfolio: #142430;
+  --done: #14713f; --monitoring: #4cc38a; --prototype: #7b52cc; --active: #2f6fd0; --hold: #c2801a; --planned: #8a97a0; --portfolio: #142430;
   --tone: var(--planned);
   --ease: cubic-bezier(.45, 0, .25, 1);
   --glass: linear-gradient(150deg, rgba(255, 255, 255, .78), rgba(255, 255, 255, .56));
@@ -20,6 +20,7 @@
 .rv-glass, .rv-table-wrap, .rv-gantt, .rv-work, .rv-empty, .rv-requests .request-overview { background: var(--glass); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); }
 .rv .is-done, .rv-panel .is-done { --tone: var(--done); }
 .rv .is-monitoring, .rv-panel .is-monitoring { --tone: var(--monitoring); }
+.rv .is-prototype, .rv-panel .is-prototype { --tone: var(--prototype); }
 .rv .is-active, .rv-panel .is-active { --tone: var(--active); }
 .rv .is-hold, .rv-panel .is-hold { --tone: var(--hold); }
 .rv .is-planned, .rv-panel .is-planned, .rv .is-muted { --tone: var(--planned); }
@@ -202,6 +203,7 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .is-portfolio .rv-gantt-label { z-index: 3; gap: 6px; background: #eaf3f3; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .rv-fold { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 14px; border: 1px solid #fff; border-radius: 14px; background: rgba(255, 255, 255, .92); box-shadow: 0 3px 12px rgba(8, 52, 70, .1); font: inherit; font-size: 16px; font-weight: 750; line-height: 1.25; text-align: left; color: var(--dtu); cursor: pointer; }
 .rv-fold small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.rv-fold small.is-over { color: #b54646; }
 .rv-fold:disabled { cursor: default; } .rv-fold:disabled i { visibility: hidden; } .rv-fold:not(:disabled):hover { background: #fff; }
 .rv-fold i { flex: none; width: 9px; height: 9px; margin: -4px 3px 0 0; border: solid var(--dtu-cyan); border-width: 0 3px 3px 0; transform: rotate(45deg); transition: transform .25s var(--ease); } .rv-fold[aria-expanded="false"] i { transform: rotate(-45deg); }
 .is-portfolio .rv-text-button { justify-self: start; align-self: start; padding: 0 2px; font-size: 13px; }
@@ -249,12 +251,12 @@ button.rv-gantt-title:hover { text-decoration: underline; }
 .rv-dates-help { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; } .rv-dates-help p { margin: 0; font-size: 14px; color: #52626d; }
 .rv-dates-list { max-height: min(60vh, 620px); overflow-y: auto; }
 .rv-dates h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 10px 8px; border-radius: 8px; background: #e7f4f3; font-size: 16px; color: #126b72; } .rv-dates section + section { margin-top: 18px; }
-.rv-dates-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 136px); align-items: end; gap: 6px 10px; padding: 11px 8px; border-top: 1px solid rgba(20, 36, 48, .1); } .rv-dates-row.is-phases { grid-template-columns: minmax(0, 1fr) repeat(3, 136px); border-top: 0; }
+.rv-dates-row { display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 136px); align-items: end; gap: 6px 10px; padding: 11px 8px; border-top: 1px solid rgba(20, 36, 48, .1); } .rv-dates-row.is-phases { border-top: 0; }
 .rv-dates-row > div { align-self: center; display: grid; gap: 2px; } .rv-dates strong { font-size: 15px; line-height: 1.35; }
 .rv-dates small { font-size: 13px; color: #52626d; } .rv-dates label { min-width: 0; font-size: 13px; } .rv-dates input { width: 100%; min-width: 0; padding-inline: 8px; font-size: 14px; }
-.rv-dates .is-plan input { border-bottom: 2px solid #2ca86c; } .rv-dates .is-actual input { border-bottom: 2px solid #f28a4e; }
+.rv-dates .is-plan input { border-bottom: 2px solid #2ca86c; } .rv-dates .is-due input { border-bottom: 2px solid #249b98; } .rv-dates .is-actual input { border-bottom: 2px solid #f28a4e; }
 .rv-dates [aria-invalid="true"] { border-color: #b54646 !important; } .rv-dates-row p { grid-column: 1 / -1; margin: 0; font-size: 13px; color: #b54646; }
-@media (max-width: 760px) { .rv-dates-row, .rv-dates-row.is-phases { grid-template-columns: 1fr 1fr; } .rv-dates-row > div { grid-column: 1 / -1; } }
+@media (max-width: 760px) { .rv-dates-row { grid-template-columns: 1fr 1fr; } .rv-dates-row > div { grid-column: 1 / -1; } }
 .rv-editor-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .rv-editor-hint { margin: -6px 0 0; font-size: 13px; color: var(--muted, #52626d); }
 .rv-editor-hint:has(+ label) { margin-bottom: 0; }

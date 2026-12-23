@@ -12,15 +12,16 @@ import { TaskProgress } from "../components/TaskProgress";
 import { GroupedProjectCollection, ProjectGroupControls, ProjectGroupContext } from "../components/ProjectGroups";
 import { flattenProjectGroups, type GroupableProject } from "../projectGroups";
 
-const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
+const completeLikeProjectStatuses = new Set(["complete_monitoring", "prototype", "completed"]);
 const projectStatusOptions = [
   ["planned", "Planned"],
   ["in_progress", "In progress"],
   ["on_hold", "On hold"],
   ["complete_monitoring", "Complete and Monitoring"],
+  ["prototype", "Prototype complete"],
   ["completed", "Completed"]
 ] as const;
-const briefingStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"]] as const;
+const briefingStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["prototype", "Prototype"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"]] as const;
 const priorityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 const briefingPreferenceKey = "dtu-briefing-preferences";
 const briefingOrderKey = "dtu-briefing-presentation-order";

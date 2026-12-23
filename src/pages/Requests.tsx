@@ -10,7 +10,7 @@ import { ProgressUpdate, sendProgressUpdate } from "./ProjectDetail";
 import { notify } from "../groupEditing";
 
 const projectCategories = ["AI", "IoT", "Software", "Automation", "Infrastructure", "Other"];
-const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
+const completeLikeProjectStatuses = new Set(["complete_monitoring", "prototype", "completed"]);
 
 export function RequestsPage() {
   const { t } = useI18n();

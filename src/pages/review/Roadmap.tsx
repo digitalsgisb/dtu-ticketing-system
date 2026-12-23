@@ -38,15 +38,15 @@ function RoadmapTip({ bar, tip, today }: { bar: RoadmapBar; tip: Tip; today: num
   </div>;
 }
 
-/** A portfolio as one long bar, from its first project to its last, split into its phases. Its button folds the projects away. */
-function PortfolioRow({ title, portfolio: { span, phases }, count, open, at, onToggle, onEdit }: { title: string; portfolio: NonNullable<RoadmapBand["portfolio"]>; count: number; open: boolean; at: (day: number) => number; onToggle: () => void; onEdit?: () => void }) {
+/** A portfolio as one long bar, from its first project to its due date, split into its phases. Its button folds the projects away. */
+function PortfolioRow({ title, portfolio: { span, phases, over }, count, open, at, onToggle, onEdit }: { title: string; portfolio: NonNullable<RoadmapBand["portfolio"]>; count: number; open: boolean; at: (day: number) => number; onToggle: () => void; onEdit?: () => void }) {
   const left = span ? Math.max(0, at(span.start)) : 0, right = span ? Math.min(100, at(span.end + 1)) : 0;
   // A phase that began before these weeks keeps its name at the left edge, without a line.
   const shown = phases.map(phase => ({ ...phase, from: Math.max(0, at(phase.start)), to: Math.min(100, at(phase.end + 1)), begins: phase.number > 1 && at(phase.start) >= 0 })).filter(phase => phase.to > phase.from);
   return <div className="rv-gantt-row is-portfolio">
     <div className="rv-gantt-label">
-      <button className="rv-fold" aria-expanded={open} disabled={!count} onClick={onToggle}><span>{title}{span && <small>{dateRange(span.start, span.end)}</small>}</span><i aria-hidden="true" /></button>
-      {onEdit && <button className="rv-text-button" onClick={onEdit}>Change phases</button>}
+      <button className="rv-fold" aria-expanded={open} disabled={!count} onClick={onToggle}><span>{title}{span && <small>{dateRange(span.start, span.end)}</small>}{over > 0 && <small className="is-over">Projects end {over} {over === 1 ? "day" : "days"} later</small>}</span><i aria-hidden="true" /></button>
+      {onEdit && <button className="rv-text-button" onClick={onEdit}>Change dates</button>}
     </div>
     <div className="rv-track">
       {span && right > left && <div className={`rv-portfolio-bar${at(span.start) < 0 ? " is-cut-start" : ""}${at(span.end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${right - left}%` }} role="img"
@@ -121,14 +121,14 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
   };
   const saveDates = (changed: DateChanges) => {
     setDating(null);
-    const dates = new Map(changed.dates.map(entry => [entry.projectId, entry])), phases = new Map(changed.phases.map(entry => [entry.groupId, entry.dates]));
+    const dates = new Map(changed.dates.map(entry => [entry.projectId, entry])), phases = new Map(changed.phases.map(entry => [entry.groupId, entry]));
     const before = new Map(projects.map(project => [project.id, project])), beforeGroups = new Map(groups.map(group => [group.id, group]));
     void run(() => {
       setProjects(list => list.map(project => { const entry = dates.get(project.id); return entry ? { ...project, start_date: entry.startDate, due_date: entry.dueDate, actual_start: entry.actualStart, actual_end: entry.actualEnd } : project; }));
-      setGroups(list => list.map(group => { const entry = phases.get(group.id); return entry ? { ...group, phase1_date: entry[0], phase2_date: entry[1], phase3_date: entry[2] } : group; }));
+      setGroups(list => list.map(group => { const entry = phases.get(group.id); return entry ? { ...group, phase1_date: entry.dates[0], phase2_date: entry.dates[1], phase3_date: entry.dates[2], due_date: entry.dueDate } : group; }));
     }, () => {
       setProjects(list => list.map(project => { const old = dates.has(project.id) && before.get(project.id); return old ? { ...project, start_date: old.start_date, due_date: old.due_date, actual_start: old.actual_start, actual_end: old.actual_end } : project; }));
-      setGroups(list => list.map(group => { const old = phases.has(group.id) && beforeGroups.get(group.id); return old ? { ...group, phase1_date: old.phase1_date, phase2_date: old.phase2_date, phase3_date: old.phase3_date } : group; }));
+      setGroups(list => list.map(group => { const old = phases.has(group.id) && beforeGroups.get(group.id); return old ? { ...group, phase1_date: old.phase1_date, phase2_date: old.phase2_date, phase3_date: old.phase3_date, due_date: old.due_date } : group; }));
     }, () => api("/api/staff/monthly-review/project-dates", json("PUT", changed)), "The dates were not saved", () => setDating({ draft: changed }));
   };
   const remove = (id: number) => {
