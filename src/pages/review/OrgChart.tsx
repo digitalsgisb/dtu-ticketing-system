@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "
 import { humanize } from "../../api";
 import { CrownIcon, DepartmentIcon, DoneIcon } from "./departmentIcons";
 import { byDivision, clusters, shortName, type Branch } from "./departments";
+import { isDone } from "./model";
 
 type Line = { id: number; path: string };
 const spoken = ({ department, projects }: Branch) => `${department.name}, ${projects.length} ${projects.length === 1 ? "project" : "projects"}, ${department.champion_name ? `champion ${department.champion_name}` : "no champion yet"}`;
@@ -81,7 +82,7 @@ export function OrgChart({ branches, portfolios, selectedId, register, onPick, o
             return <li key={item.id} style={{ "--row": inOrder.indexOf(project) } as CSSProperties}>
             <button type="button" className={`is-${tone}`} aria-label={`${item.name}, ${detail(item)}`}
               onMouseEnter={event => show(event.currentTarget)} onMouseLeave={() => setTip(null)} onFocus={event => show(event.currentTarget)} onBlur={() => setTip(null)}
-              onClick={() => { setTip(null); onOpenProject(item.id, inOrder.map(entry => entry.item.id)); }}>{tone === "done" && <DoneIcon monitoring={item.status === "complete_monitoring"} />}</button></li>;
+              onClick={() => { setTip(null); onOpenProject(item.id, inOrder.map(entry => entry.item.id)); }}>{isDone(tone) && <DoneIcon monitoring={item.status === "complete_monitoring"} />}</button></li>;
           })}</ol>)}</div>}
         </li>;
       })}</ul>

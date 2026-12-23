@@ -4,8 +4,8 @@ import { Modal } from "../../components/UI";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
-import { ProjectDates, type ProjectDate } from "./ProjectDates";
-import { dateRange, fromDay, isoWeek, roadmapBands, shortDate, statusLabel, toDay, todayDay, weekRange, type RoadmapBar, type RoadmapItem } from "./model";
+import { ProjectDates, type DateChanges } from "./ProjectDates";
+import { dateRange, fromDay, isoWeek, roadmapBands, shortDate, statusLabel, statusTone, isDone, toDay, todayDay, weekRange, type RoadmapBand, type RoadmapBar, type RoadmapItem, type Span } from "./model";
 
 type Draft = { id?: number; title: string; note: string; start_date: string; end_date: string; state: RoadmapItem["state"]; link: string };
 const emptyDraft = (start: string): Draft => ({ title: "", note: "", start_date: start, end_date: "", state: "planned", link: "" });
@@ -18,26 +18,55 @@ type Drag = { id: number; mode: "move" | "start" | "end"; x: number; perDay: num
 type Tip = { key: string; left: number; top: number; above: boolean };
 const stateLabel = { planned: "Planned", in_progress: "In progress", done: "Done" };
 
-/** Where a project stands, shown while its bar or name is pointed at. */
-function RoadmapTip({ bar, tip }: { bar: RoadmapBar; tip: Tip }) {
-  const { project, item } = bar;
+/** Both of a project's bars in words, for the hover card and for screen readers. */
+const spanText = (span?: Span) => span ? dateRange(span.start, span.end) : null;
+/** Days past the planned end: at the finish, or so far when it is still going. */
+function lateBy({ planned, actual, project }: RoadmapBar, today: number) {
+  if (!planned || !project || project.status === "planned") return 0;
+  return Math.max(0, (isDone(statusTone(project.status)) ? actual?.end ?? planned.end : today) - planned.end);
+}
+
+/** Where a project stands, shown while its bars or name are pointed at. */
+function RoadmapTip({ bar, tip, today }: { bar: RoadmapBar; tip: Tip; today: number }) {
+  const { project, item, planned, actual } = bar, late = lateBy(bar, today);
   return <div className={`rv-tip is-${bar.tone}${tip.above ? " is-above" : ""}`} style={{ left: tip.left, top: tip.top }} aria-hidden="true">
     <strong>{bar.title}</strong>
     <p className="rv-tip-status"><i />{item ? stateLabel[item.state] : statusLabel(project?.status)}{!item && project?.progress != null && <b>{project.progress}%</b>}</p>
+    {!item && <dl className="rv-tip-dates"><div className="is-plan"><dt>Planned</dt><dd>{spanText(planned) ?? "No dates"}</dd></div><div className="is-actual"><dt>Actual</dt><dd>{actual ? project?.actual_end ? spanText(actual) : `${shortDate(actual.start)} until now` : "No dates"}{late > 0 && <em>{late} {late === 1 ? "day" : "days"} late</em>}</dd></div></dl>}
     <p className="rv-tip-update">{item ? item.note || project?.name || "Extra plan" : project?.current_update || "No update yet"}</p>
-    <small>{dateRange(bar.start, bar.end)}{!item && project?.current_update && project.progress_updated_at ? `. Updated ${formatDate(project.progress_updated_at)}` : ""}</small>
+    {item ? <small>{dateRange(bar.start, bar.end)}</small> : project?.current_update && project.progress_updated_at && <small>Updated {formatDate(project.progress_updated_at)}</small>}
+  </div>;
+}
+
+/** A portfolio as one long bar, from its first project to its last, marked where each phase finishes. Its button folds the projects away. */
+function PortfolioRow({ title, portfolio: { span, phases }, count, open, at, onToggle, onEdit }: { title: string; portfolio: NonNullable<RoadmapBand["portfolio"]>; count: number; open: boolean; at: (day: number) => number; onToggle: () => void; onEdit?: () => void }) {
+  const left = span ? Math.max(0, at(span.start)) : 0, right = span ? Math.min(100, at(span.end + 1)) : 0;
+  const marks = phases.map(phase => ({ ...phase, x: at(phase.day + 1) })).filter(phase => phase.x > 0 && phase.x <= 100);
+  return <div className="rv-gantt-row is-portfolio">
+    <div className="rv-gantt-label">
+      <button className="rv-fold" aria-expanded={open} disabled={!count} onClick={onToggle}><span>{title}</span><i aria-hidden="true" /></button>
+      {onEdit && <button className="rv-text-button" onClick={onEdit}>{phases.length ? "Change phases" : "Add phases"}</button>}
+    </div>
+    <div className="rv-track">
+      {span && right > left && <div className={`rv-portfolio-bar${at(span.start) < 0 ? " is-cut-start" : ""}${at(span.end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${right - left}%` }} role="img"
+        aria-label={`${title}, ${dateRange(span.start, span.end)}${phases.map(phase => `, phase ${phase.number} ${phase.name} finishes ${shortDate(phase.day)}`).join("")}`}><span className={/\d{4}/.test(dateRange(span.start, span.end)) ? "is-long" : undefined}>{dateRange(span.start, span.end)}</span></div>}
+      {marks.map(phase => <div key={phase.number} className={`rv-phase${phase.x > 94 ? " is-last" : ""}`} style={{ left: `${phase.x}%` }} aria-hidden="true"><b>Phase {phase.number}</b><span>{phase.name}</span></div>)}
+    </div>
   </div>;
 }
 
 /** Weekly timeline from last month to the month after next. Each project runs from its start to its end in its status colour; extra plans show lighter. */
-export function Roadmap({ month, items: saved, projects: savedProjects, groups, onOpenProject }: { month: string; items: RoadmapItem[]; projects: Item[]; groups: ProjectGroup[]; onOpenProject: (id: number, order: number[]) => void }) {
+export function Roadmap({ month, items: saved, projects: savedProjects, groups: savedGroups, onOpenProject }: { month: string; items: RoadmapItem[]; projects: Item[]; groups: ProjectGroup[]; onOpenProject: (id: number, order: number[]) => void }) {
   const [items, setItems] = useState(saved);
   const pending = useRef(0);
   useEffect(() => { if (!pending.current) setItems(saved); }, [saved]);
   const [projects, setProjects] = useState(savedProjects);
   useEffect(() => { if (!pending.current) setProjects(savedProjects); }, [savedProjects]);
-  const [dating, setDating] = useState<{ focusId?: number; draft?: ProjectDate[] } | null>(null);
+  const [groups, setGroups] = useState(savedGroups);
+  useEffect(() => { if (!pending.current) setGroups(savedGroups); }, [savedGroups]);
+  const [dating, setDating] = useState<{ focusId?: string; draft?: DateChanges } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [folded, setFolded] = useState<Set<string>>(new Set());
   const [shift, setShift] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -58,7 +87,10 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
     return { start: drag.start, end: Math.max((drag.end ?? drag.start) + delta, drag.start) };
   };
   const inRange = (bar: RoadmapBar) => (bar.end ?? bar.start) >= range.start && bar.start <= range.end;
-  const visible = bands.map(band => ({ ...band, bars: band.bars.filter(bar => inRange(bar) || (drag && bar.item?.id === drag.id)) })).filter(band => band.bars.length);
+  const overlaps = (span: Span) => span.end >= range.start && span.start <= range.end;
+  const visible = bands.map(band => ({ ...band, bars: band.bars.filter(bar => inRange(bar) || (drag && bar.item?.id === drag.id)) })).filter(band => band.bars.length || (band.portfolio?.span && overlaps(band.portfolio.span)));
+  const foldable = visible.filter(band => band.portfolio && band.bars.length), allFolded = foldable.length > 0 && foldable.every(band => folded.has(band.key));
+  const toggle = (key: string) => setFolded(current => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next; });
   const hidden = bands.reduce((sum, band) => sum + band.bars.length, 0) - visible.reduce((sum, band) => sum + band.bars.length, 0);
   const projectOrder = visible.flatMap(band => band.bars.flatMap(bar => bar.project ? [bar.project.id] : []));
 
@@ -86,12 +118,17 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
       async () => { const row = await api<RoadmapItem>("/api/staff/monthly-review/roadmap", json("POST", body(next))); setItems(list => list.map(item => item.id === temp ? row : item)); notify("success", `${row.title} added to the roadmap`); },
       `${next.title.trim()} was not added`, () => setDraft(next));
   };
-  const saveDates = (changed: ProjectDate[]) => {
+  const saveDates = (changed: DateChanges) => {
     setDating(null);
-    const next = new Map(changed.map(entry => [entry.projectId, entry])), before = new Map(projects.map(project => [project.id, project]));
-    void run(() => setProjects(list => list.map(project => { const entry = next.get(project.id); return entry ? { ...project, start_date: entry.startDate, due_date: entry.dueDate } : project; })),
-      () => setProjects(list => list.map(project => next.has(project.id) ? { ...project, start_date: before.get(project.id)!.start_date, due_date: before.get(project.id)!.due_date } : project)),
-      () => api("/api/staff/monthly-review/project-dates", json("PUT", { dates: changed })), "The dates were not saved", () => setDating({ draft: changed }));
+    const dates = new Map(changed.dates.map(entry => [entry.projectId, entry])), phases = new Map(changed.phases.map(entry => [entry.groupId, entry.dates]));
+    const before = new Map(projects.map(project => [project.id, project])), beforeGroups = new Map(groups.map(group => [group.id, group]));
+    void run(() => {
+      setProjects(list => list.map(project => { const entry = dates.get(project.id); return entry ? { ...project, start_date: entry.startDate, due_date: entry.dueDate, actual_start: entry.actualStart, actual_end: entry.actualEnd } : project; }));
+      setGroups(list => list.map(group => { const entry = phases.get(group.id); return entry ? { ...group, phase1_date: entry[0], phase2_date: entry[1], phase3_date: entry[2] } : group; }));
+    }, () => {
+      setProjects(list => list.map(project => { const old = dates.has(project.id) && before.get(project.id); return old ? { ...project, start_date: old.start_date, due_date: old.due_date, actual_start: old.actual_start, actual_end: old.actual_end } : project; }));
+      setGroups(list => list.map(group => { const old = phases.has(group.id) && beforeGroups.get(group.id); return old ? { ...group, phase1_date: old.phase1_date, phase2_date: old.phase2_date, phase3_date: old.phase3_date } : group; }));
+    }, () => api("/api/staff/monthly-review/project-dates", json("PUT", changed)), "The dates were not saved", () => setDating({ draft: changed }));
   };
   const remove = (id: number) => {
     setDraft(null);
@@ -133,7 +170,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
   const press = (bar: RoadmapBar) => {
     if (moved.current) { moved.current = false; return; }
     if (editing && bar.item) setDraft(toDraft(bar.item));
-    else if (editing && bar.project) setDating({ focusId: bar.project.id });
+    else if (editing && bar.project) setDating({ focusId: bar.key });
     else if (bar.project) onOpenProject(bar.project.id, projectOrder);
   };
   const nudge = (event: React.KeyboardEvent, bar: RoadmapBar) => {
@@ -170,10 +207,11 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
         <button onClick={() => setShift(value => value + 4)} aria-label="Show 4 weeks later">›</button>
         {shift !== 0 && <button className="rv-text-button" onClick={() => setShift(0)}>Today</button>}
       </div>
-      <div className="rv-legend" aria-label="Legend"><span className="is-active">In progress</span><span className="is-hold">On hold</span><span className="is-planned">Planned</span><span className="is-done">Done</span>{items.length > 0 && <span className="is-item">Extra plan</span>}</div>
+      <div className="rv-legend" aria-label="Legend"><span className="is-plan">Planned</span><span className="is-actual">Actual</span>{items.length > 0 && <span className="is-item">Extra plan</span>}</div>
       <div className="rv-summary-tools">
         <label className="rv-switch"><input type="checkbox" checked={editing} onChange={event => { setEditing(event.target.checked); setDrag(null); }} />Edit</label>
-        {editing && <button className="rv-text-button" onClick={() => setDating({})}>Project dates</button>}
+        {foldable.length > 0 && <button className="rv-text-button" onClick={() => setFolded(allFolded ? new Set() : new Set(foldable.map(band => band.key)))}>{allFolded ? "Show all projects" : "Hide all projects"}</button>}
+        {editing && <button className="rv-text-button" onClick={() => setDating({})}>Set dates</button>}
         {editing && <button className="rv-add" onClick={() => setDraft(emptyDraft(fromDay(Math.max(today, range.start))))}>Add item</button>}
       </div>
     </div>
@@ -189,21 +227,24 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
       <div className="rv-gantt-body">
         {today >= range.start && today <= range.end && <div className="rv-today" style={{ left: `calc(var(--rv-label) + (100% - var(--rv-label)) * ${(today - range.start + 0.5) / range.days})` }}><span>Today</span></div>}
         {visible.map(band => <div key={band.key} className="rv-gantt-band" role="group" aria-label={band.title}>
-          <div className="rv-gantt-band-title">{band.title}</div>
-          {band.bars.map(bar => {
+          {band.portfolio ? <PortfolioRow title={band.title} portfolio={band.portfolio} count={band.bars.length} open={!folded.has(band.key)} at={at} onToggle={() => toggle(band.key)} onEdit={editing ? () => setDating({ focusId: band.key }) : undefined} />
+            : <div className="rv-gantt-band-title">{band.title}</div>}
+          {!folded.has(band.key) && band.bars.map(bar => {
             const { start, end } = live(bar);
             const left = Math.max(0, at(start)), right = Math.min(100, at((end ?? start) + 1));
             const dates = dateRange(start, end);
-            const label = `${bar.title}, ${dates}, ${bar.item ? stateLabel[bar.item.state] : statusLabel(bar.project?.status)}`;
+            const label = bar.item ? `${bar.title}, ${dates}, ${stateLabel[bar.item.state]}` : `${bar.title}, planned ${spanText(bar.planned) ?? "without dates"}, actual ${spanText(bar.actual) ?? "without dates"}, ${statusLabel(bar.project?.status)}`;
             const clickable = Boolean(bar.project || (editing && bar.item));
             return <div key={bar.key} className={`rv-gantt-row${bar.item?.pending ? " is-pending" : ""}`} onMouseOver={event => point(event.target, event.currentTarget, bar.key)} onMouseLeave={() => setTip(null)} onFocus={event => point(event.target, event.currentTarget, bar.key)} onBlur={() => setTip(null)}>
               <div className="rv-gantt-label">
                 {editing && bar.item ? <button className="rv-gantt-title" onClick={() => setDraft(toDraft(bar.item!))}>{bar.title}</button> : bar.project ? <button className="rv-gantt-title" onClick={() => onOpenProject(bar.project!.id, projectOrder)}>{bar.title}</button> : <span className="rv-gantt-title">{bar.title}</span>}
-                <small>{bar.note || (bar.kind === "item" && bar.project ? bar.project.name : dates)}</small>
+                {bar.kind === "project" ? <small className={`rv-gantt-status is-${bar.tone}`}>{statusLabel(bar.project?.status)}</small> : <small>{bar.note || bar.project?.name || dates}</small>}
               </div>
               <div className="rv-track">
                 {end === null
                   ? <button className={`rv-milestone is-${bar.tone}`} style={{ left: `${at(start + 0.5)}%` }} aria-label={label} disabled={!clickable} onPointerDown={event => grab(event, bar, "move")} onPointerMove={pull} onPointerUp={() => drop(bar)} onPointerCancel={() => setDrag(null)} onClick={() => press(bar)} onKeyDown={event => nudge(event, bar)} />
+                  : bar.kind === "project" ? ([["plan", bar.planned], ["actual", bar.actual]] as const).map(([kind, span]) => span && overlaps(span) && <button key={kind} className={`rv-gantt-bar is-project is-${kind}${at(span.start) < 0 ? " is-cut-start" : ""}${at(span.end + 1) > 100 ? " is-cut-end" : ""}`}
+                      style={{ left: `${Math.max(0, at(span.start))}%`, width: `${Math.max(Math.min(100, at(span.end + 1)) - Math.max(0, at(span.start)), 0.6)}%` }} aria-label={label} tabIndex={-1} onClick={() => press(bar)}><span className={/\d{4}/.test(spanText(span)!) ? "is-long" : undefined}>{spanText(span)}</span></button>)
                   : <button className={`rv-gantt-bar is-${bar.tone} is-${bar.kind}${at(start) < 0 ? " is-cut-start" : ""}${at(end + 1) > 100 ? " is-cut-end" : ""}`} style={{ left: `${left}%`, width: `${Math.max(right - left, 0.6)}%` }} aria-label={label} disabled={!clickable}
                       onPointerDown={event => grab(event, bar, "move")} onPointerMove={pull} onPointerUp={() => drop(bar)} onPointerCancel={() => setDrag(null)} onClick={() => press(bar)} onKeyDown={event => nudge(event, bar)}>
                       {editing && bar.item && <><i className="rv-handle is-start" onPointerDown={event => grab(event, bar, "start")} /><i className="rv-handle is-end" onPointerDown={event => grab(event, bar, "end")} /></>}
@@ -221,7 +262,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups, 
       {undated > 0 && <>{undated} {undated === 1 ? "project needs" : "projects need"} a start or end date to show here. <button className="rv-text-button" onClick={() => setDating({})}>Add dates</button> </>}
       {hidden ? `${hidden} ${hidden === 1 ? "item is" : "items are"} outside these weeks.` : ""}
     </p>
-    {pointed && <RoadmapTip bar={pointed} tip={tip!} />}
+    {pointed && <RoadmapTip bar={pointed} tip={tip!} today={today} />}
     {draft && <RoadmapEditor draft={draft} groups={groups} projects={projects} onSave={save} onDelete={remove} onClose={() => setDraft(null)} />}
     {dating && <ProjectDates projects={projects} groups={groups} {...dating} onSave={saveDates} onClose={() => setDating(null)} />}
   </section>;
