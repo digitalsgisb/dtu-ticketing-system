@@ -63,12 +63,6 @@ export function weekRange(month: string, shiftWeeks = 0) {
   const weeks = Array.from({ length: (end - start + 1) / 7 }, (_, index) => start + index * 7);
   return { start, end, days: end - start + 1, weeks };
 }
-/** ISO week number of the week starting on this Monday. */
-export function isoWeek(monday: number) {
-  const thursday = new Date((monday + 3) * DAY);
-  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1) / DAY;
-  return Math.floor((monday + 3 - yearStart) / 7) + 1;
-}
 export const todayDay = () => toDay(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kuala_Lumpur" }).format(new Date()));
 export const shortDate = (day: number) => new Intl.DateTimeFormat("en-MY", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(day * DAY));
 
@@ -79,15 +73,30 @@ export function dateRange(start: number, end: number | null) {
   return `${shortDate(start)}${years ? ` ${year(start)}` : ""} – ${shortDate(end)}${years ? ` ${year(end)}` : ""}`;
 }
 
-/** A day as its month and week, such as "Jan W2". Every month has four weeks: the 1st to 7th, 8th to 14th, 15th to 21st, and the 22nd to its end. */
-export function monthWeek(day: number) {
-  const date = new Date(day * DAY);
-  return `${new Intl.DateTimeFormat("en-MY", { month: "short", timeZone: "UTC" }).format(date)} W${Math.min(4, Math.ceil(date.getUTCDate() / 7))}`;
+/**
+ * The week a day falls in, counted inside its month: W1 to W4, or W5 in a longer month. Weeks run Monday to Sunday and
+ * belong to the month holding most of their days, so the week of 28 December to 3 January is December's W5.
+ */
+export function weekOfMonth(day: number) {
+  const thursday = new Date((day - ((new Date(day * DAY).getUTCDay() + 6) % 7) + 3) * DAY);
+  return { month: thursday.toISOString().slice(0, 7), week: Math.ceil(thursday.getUTCDate() / 7) };
 }
-/** From one month week to another, with years only when they differ. */
+const monthName = (month: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-MY", { ...options, timeZone: "UTC" }).format(new Date(`${month}-15T00:00:00Z`));
+/** Such as "Jan W2". */
+export function monthWeek(day: number) { const { month, week } = weekOfMonth(day); return `${monthName(month, { month: "short" })} W${week}`; }
+/** From one week to another, with years only when they differ. */
 export function monthWeeks({ start, end }: Span) {
-  const year = (day: number) => fromDay(day).slice(0, 4), years = year(start) !== year(end), first = monthWeek(start), last = monthWeek(end);
+  const year = (day: number) => weekOfMonth(day).month.slice(0, 4), years = year(start) !== year(end), first = monthWeek(start), last = monthWeek(end);
   return first === last && !years ? first : `${first}${years ? ` ${year(start)}` : ""} – ${last}${years ? ` ${year(end)}` : ""}`;
+}
+/** The months over a run of weeks, each spanning its own weeks. */
+export function monthsOver(weeks: number[]) {
+  const list: { key: string; label: string; start: number; weeks: number }[] = [];
+  for (const start of weeks) {
+    const { month } = weekOfMonth(start), last = list[list.length - 1];
+    if (last?.key === month) last.weeks++; else list.push({ key: month, label: "", start, weeks: 1 });
+  }
+  return list.map(entry => ({ ...entry, label: entry.weeks > 1 ? monthName(entry.key, { month: "long", year: "numeric" }) : monthName(entry.key, { month: "short" }) }));
 }
 
 /** The phases a portfolio, or a project outside one, goes through. Research starts with the work itself; the saved dates say when each later one starts. */

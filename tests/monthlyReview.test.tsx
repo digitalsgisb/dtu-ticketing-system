@@ -7,7 +7,7 @@ import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
 import { api } from "../src/api";
 import { GroupEditorHost } from "../src/components/ProjectGroups";
 import { resetGroupEditing } from "../src/groupEditing";
-import { dateRange, fromDay, isoWeek, portfolioPlan, monthWeek, monthWeeks, progressRows, projectPhases, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
+import { dateRange, fromDay, portfolioPlan, monthWeek, monthWeeks, monthsOver, progressRows, projectPhases, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
@@ -215,11 +215,12 @@ it("sets a portfolio's due date, moves its estimated phases and saves only what 
   expect(host.querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toMatch(/phase 4 Handover 18 Mar . 31 Mar/);
 });
 
-it("writes dates as four weeks a month", () => {
-  expect(["2027-01-01", "2027-01-07", "2027-01-08", "2027-01-21", "2027-01-22", "2027-01-31", "2027-02-28"].map(day => monthWeek(toDay(day)))).toEqual(["Jan W1", "Jan W1", "Jan W2", "Jan W3", "Jan W4", "Jan W4", "Feb W4"]);
+it("counts weeks inside the month holding most of their days", () => {
+  expect(["2026-11-01", "2026-11-02", "2026-11-30", "2026-12-23", "2026-12-28", "2027-01-03", "2027-01-04", "2027-01-31", "2027-02-28"].map(day => monthWeek(toDay(day)))).toEqual(["Oct W5", "Nov W1", "Dec W1", "Dec W4", "Dec W5", "Dec W5", "Jan W1", "Jan W4", "Feb W4"]);
+  expect(monthsOver(weekRange("2026-12").weeks).map(entry => [entry.label, entry.weeks])).toEqual([["Oct", 1], ["November 2026", 4], ["December 2026", 5], ["January 2027", 4], ["February 2027", 4]]);
   const weeks = (start: string, end: string) => monthWeeks({ start: toDay(start), end: toDay(end) });
-  expect(weeks("2027-01-04", "2027-02-15")).toBe("Jan W1 – Feb W3"); expect(weeks("2026-12-01", "2027-01-15")).toBe("Dec W1 2026 – Jan W3 2027");
-  expect(weeks("2027-01-01", "2027-01-05")).toBe("Jan W1");
+  expect(weeks("2027-01-04", "2027-02-15")).toBe("Jan W1 – Feb W3"); expect(weeks("2026-12-01", "2027-01-15")).toBe("Dec W1 2026 – Jan W2 2027");
+  expect(weeks("2027-01-04", "2027-01-08")).toBe("Jan W1");
 });
 
 it("estimates a single project's phases inside its plan, around any saved dates", () => {
@@ -319,8 +320,6 @@ it("builds week columns from the start of last month to the end of the month aft
   expect(new Date(range.start * 86_400_000).toISOString().slice(0, 10)).toBe("2026-10-26");
   expect(new Date(range.end * 86_400_000).toISOString().slice(0, 10)).toBe("2027-02-28");
   expect(range.weeks).toHaveLength(18);
-  expect(isoWeek(toDay("2026-12-28"))).toBe(53);
-  expect(isoWeek(toDay("2027-01-04"))).toBe(1);
 });
 
 it("averages a portfolio's change over the projects that have a baseline", () => {

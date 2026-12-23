@@ -5,7 +5,7 @@ import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import type { ProjectGroup } from "../MonthlyReviewPortfolio";
 import { ProjectDates, type DateChanges } from "./ProjectDates";
-import { dateRange, fromDay, isoWeek, monthWeek, monthWeeks, roadmapBands, shortDate, statusLabel, statusTone, isDone, toDay, todayDay, weekRange, type Phase, type RoadmapBand, type RoadmapBar, type RoadmapItem, type Span } from "./model";
+import { dateRange, fromDay, monthWeek, monthWeeks, monthsOver, roadmapBands, shortDate, statusLabel, statusTone, isDone, toDay, todayDay, weekOfMonth, weekRange, type Phase, type RoadmapBand, type RoadmapBar, type RoadmapItem, type Span } from "./model";
 
 type Draft = { id?: number; title: string; note: string; start_date: string; end_date: string; state: RoadmapItem["state"]; link: string };
 const emptyDraft = (start: string): Draft => ({ title: "", note: "", start_date: start, end_date: "", state: "planned", link: "" });
@@ -238,15 +238,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
   const cardBand = card ? visible.find(band => band.key === card.key) : undefined;
   const pointed = tip && !drag ? visible.flatMap(band => band.bars).find(bar => bar.key === tip.key) : undefined;
 
-  const months = (() => {
-    const list: { key: string; label: string; from: number; to: number }[] = [];
-    for (let day = range.start; day <= range.end; day++) {
-      const iso = fromDay(day).slice(0, 7);
-      if (list[list.length - 1]?.key !== iso) list.push({ key: iso, label: new Intl.DateTimeFormat("en-MY", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}-15T00:00:00Z`)), from: day, to: day });
-      else list[list.length - 1].to = day;
-    }
-    return list;
-  })();
+  const months = monthsOver(range.weeks);
 
   return <section ref={section} className="rv-section rv-roadmap" aria-label="Roadmap">
     <div className="rv-summary rv-roadmap-tools">
@@ -269,8 +261,8 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
       <div className="rv-gantt-head" aria-hidden="true">
         <div className="rv-gantt-corner" />
         <div className="rv-track rv-scale">
-          {months.map(entry => <span key={entry.key} className="rv-scale-month" style={{ left: `${at(entry.from)}%`, width: `${((entry.to - entry.from + 1) / range.days) * 100}%` }}>{entry.to - entry.from < 13 ? entry.label.slice(0, 3) : entry.label}</span>)}
-          {range.weeks.map(week => <span key={week} className={`rv-week${today >= week && today < week + 7 ? " is-now" : ""}`} style={{ left: `${at(week)}%`, width: `${(7 / range.days) * 100}%` }} title={`Week of ${shortDate(week)}`}>W{isoWeek(week)}</span>)}
+          {months.map(entry => <span key={entry.key} className="rv-scale-month" style={{ left: `${at(entry.start)}%`, width: `${((entry.weeks * 7) / range.days) * 100}%` }}>{entry.label}</span>)}
+          {range.weeks.map(week => <span key={week} className={`rv-week${today >= week && today < week + 7 ? " is-now" : ""}`} style={{ left: `${at(week)}%`, width: `${(7 / range.days) * 100}%` }} title={`Week of ${shortDate(week)}`}>W{weekOfMonth(week).week}</span>)}
         </div>
       </div>
       <div className="rv-gantt-body">
