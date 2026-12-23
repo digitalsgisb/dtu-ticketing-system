@@ -7,7 +7,7 @@ import { MonthlyReviewPage, type Item } from "../src/pages/MonthlyReview";
 import { api } from "../src/api";
 import { GroupEditorHost } from "../src/components/ProjectGroups";
 import { resetGroupEditing } from "../src/groupEditing";
-import { dateRange, isoWeek, progressRows, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
+import { dateRange, fromDay, isoWeek, portfolioPlan, progressRows, roadmapBands, toDay, weekRange, type RoadmapItem } from "../src/pages/review/model";
 
 vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 1, role: "admin" } }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
@@ -120,7 +120,7 @@ it("puts work under its department in the chart's order, with unplaced work last
 
 it("places roadmap items and dated projects in portfolio bands", async () => {
   await render("roadmap");
-  const bands = [...host.querySelectorAll(".rv-gantt-band")].map(band => [band.querySelector(".rv-fold, .rv-gantt-band-title")?.textContent, [...band.querySelectorAll(".rv-gantt-title")].map(title => title.textContent)]);
+  const bands = [...host.querySelectorAll(".rv-gantt-band")].map(band => [(band.querySelector(".rv-fold > span") ?? band.querySelector(".rv-gantt-band-title"))?.firstChild?.textContent, [...band.querySelectorAll(".rv-gantt-title")].map(title => title.textContent)]);
   expect(bands).toEqual([["Safety Digital", ["Hayari Hattoo", "Red Tag go-live"]], ["Individual projects", ["Future portal"]], ["Other plans", ["Integrate System Monitor"]]]);
   expect(host.querySelector(".rv-milestone")?.getAttribute("aria-label")).toContain("Red Tag go-live");
   expect(host.querySelector(".rv-gantt-bar.is-project")).not.toBeNull();
@@ -187,19 +187,33 @@ it("draws each project's plan over its actual dates, with work under way running
   expect(bar(53).planned).toBeUndefined(); expect(bar(53).actual).toEqual(span("2026-11-09", "2026-12-10"));
 });
 
+it("estimates a portfolio's phases from its projects, with two weeks for handover, around any saved dates", () => {
+  const group = { ...groups[0], phase1_date: null, phase2_date: null, phase3_date: null };
+  const plan = (saved: object = {}, start = "2026-09-01", end = "2026-12-23") => portfolioPlan({ ...group, ...saved }, [{ ...base, id: 60, group_id: group.id, status: "completed", start_date: start, due_date: end }]).phases.map(phase => `${fromDay(phase.start)} ${fromDay(phase.end)}`);
+  expect(plan()).toEqual(["2026-09-01 2026-09-20", "2026-09-21 2026-11-09", "2026-11-10 2026-12-09", "2026-12-10 2026-12-23"]);
+  expect(plan({ phase3_date: "2026-12-23" }).at(-1)).toBe("2026-12-23 2027-01-05");
+  expect(plan({ phase2_date: "2026-09-10" }).slice(0, 3)).toEqual(["2026-09-01 2026-09-09", "2026-09-10 2026-09-10", "2026-09-10 2026-12-09"]);
+  expect(plan({}, "2026-12-07", "2026-12-14").at(-1)).toBe("2026-12-13 2026-12-14");
+  expect(portfolioPlan(group, []).phases).toEqual([]);
+});
+
 it("shows a portfolio as one bar with its phases and folds its projects away", async () => {
   const phases = { phase1_date: "2026-11-30", phase2_date: "2026-12-31", phase3_date: "2027-01-31" };
   vi.mocked(api).mockImplementation(async () => { const data = report(); return { ...data, groups: data.groups.map((group: object) => ({ ...group, ...phases })) }; });
   await render("roadmap");
   const row = () => host.querySelector(".is-portfolio")!;
-  expect([...row().querySelectorAll(".rv-phase")].map(mark => mark.textContent)).toEqual(["Phase 1Developing", "Phase 2User testing", "Phase 3Handover"]);
-  expect(row().querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toContain("phase 3 Handover finishes 31 Jan");
-  expect(row().textContent).not.toContain("%"); expect(host.querySelectorAll(".rv-phase")).toHaveLength(3);
+  expect([...row().querySelectorAll(".rv-phase")].map(mark => mark.textContent)).toEqual(["Phase 1Research", "Phase 2Develop", "Phase 3User testing", "Phase 4Handover"]);
+  expect(row().querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toMatch(/phase 4 Handover 31 Jan . 13 Feb/);
+  expect(row().textContent).not.toContain("%"); expect(host.querySelectorAll(".rv-phase")).toHaveLength(4);
   const titles = () => [...host.querySelectorAll(".rv-gantt-title")].map(title => title.textContent);
   expect(titles()).toContain("Hayari Hattoo");
   await act(async () => row().querySelector<HTMLButtonElement>(".rv-fold")!.click());
   expect(row().querySelector(".rv-fold")!.getAttribute("aria-expanded")).toBe("false");
-  expect(titles()).not.toContain("Hayari Hattoo"); expect(titles()).toContain("Future portal");
+  // Folded rows stay in the page so they can animate, but can't be reached.
+  const reachable = () => [...host.querySelectorAll(".rv-gantt-title")].filter(title => !title.closest("[inert]")).map(title => title.textContent);
+  expect(reachable()).not.toContain("Hayari Hattoo"); expect(reachable()).toContain("Future portal");
+  await act(async () => row().querySelector<HTMLButtonElement>(".rv-fold")!.click());
+  expect(reachable()).toContain("Hayari Hattoo");
 });
 
 it("adds a roadmap item at once and takes it back with an edit option when the server refuses", async () => {

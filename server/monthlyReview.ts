@@ -86,7 +86,7 @@ monthlyReviewRouter.put("/project-dates", (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: "Enter real dates" });
   const { dates, phases } = parsed.data;
   if (dates.some(entry => backwards(entry.startDate, entry.dueDate) || backwards(entry.actualStart, entry.actualEnd))) return res.status(400).json({ error: "The end date must be on or after the start date" });
-  if (phases.some(entry => { const set = entry.dates.filter(Boolean) as string[]; return set.some((date, index) => index > 0 && date < set[index - 1]); })) return res.status(400).json({ error: "The phases must finish in order" });
+  if (phases.some(entry => { const set = entry.dates.filter(Boolean) as string[]; return set.some((date, index) => index > 0 && date < set[index - 1]); })) return res.status(400).json({ error: "The phases must start in order" });
   const project = db.prepare("SELECT id FROM projects WHERE id = ?"), group = db.prepare("SELECT id FROM project_groups WHERE id = ?");
   if (dates.some(entry => !project.get(entry.projectId))) return res.status(404).json({ error: "One of the projects no longer exists" });
   if (phases.some(entry => !group.get(entry.groupId))) return res.status(404).json({ error: "One of the portfolios no longer exists" });
