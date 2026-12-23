@@ -133,12 +133,12 @@ export function projectPhases(project: Item) {
   const planned = plannedSpan(project);
   return planned ? splitPhases(planned, phaseDates(project).map(dayOf)) : undefined;
 }
-/** A portfolio from its first project to its due date, or to its last project without one, split into phases. */
+/** A portfolio from its start to its due date, split into phases. Without them it runs from its first project to its last. */
 export function portfolioPlan(group: ProjectGroup, projects: Item[], today = todayDay()): { span?: Span; phases: Phase[]; over: number } {
   const spans = projects.filter(project => project.group_id === group.id && project.status !== "cancelled").flatMap(project => [plannedSpan(project), actualSpan(project, today)]).filter(span => span !== undefined);
-  if (!spans.length) return { phases: [], over: 0 };
-  const saved = phaseDates(group).map(dayOf), start = Math.min(...spans.map(span => span.start));
-  const due = dayOf(group.due_date), lastEnd = Math.max(...spans.map(span => span.end));
+  const from = dayOf(group.start_date), due = dayOf(group.due_date);
+  if (!spans.length && (from === null || due === null)) return { phases: [], over: 0 };
+  const saved = phaseDates(group).map(dayOf), start = from ?? Math.min(...spans.map(span => span.start)), lastEnd = Math.max(start, ...spans.map(span => span.end));
   // Without a due date, handover still gets its two weeks when it starts as the last project ends.
   const end = due !== null ? Math.max(start, due) : Math.max(lastEnd, saved[2] === null ? 0 : saved[2] + handoverDays - 1);
   return { span: { start, end }, over: due === null ? 0 : Math.max(0, lastEnd - end), phases: splitPhases({ start, end }, saved) };

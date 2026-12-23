@@ -24,13 +24,13 @@ export function replaceGroupLinks(groupId: number, links: Array<{ title: string;
 
 /** Add current grouping metadata without changing the selected project rows or order. Public views never receive group links. */
 export function withProjectGroups<T extends { id: number }>(projects: T[], publicSafe = false) {
-  const metadata = new Map<number, { group_id: number | null; group_name: string | null; group_summary?: string | null; group_total: number }>();
+  const metadata = new Map<number, { group_id: number | null; group_name: string | null; group_summary?: string | null; group_start_date?: string | null; group_due_date?: string | null; group_total: number }>();
   for (let start = 0; start < projects.length; start += 500) {
     const ids = projects.slice(start, start + 500).map(project => project.id);
-    const rows = db.prepare(`SELECT p.id, p.group_id, g.name AS group_name, g.summary AS group_summary,
+    const rows = db.prepare(`SELECT p.id, p.group_id, g.name AS group_name, g.summary AS group_summary, g.start_date AS group_start_date, g.due_date AS group_due_date,
       (SELECT COUNT(*) FROM projects child WHERE child.group_id = g.id) AS group_total
       FROM projects p LEFT JOIN project_groups g ON g.id = p.group_id
-      WHERE p.id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Array<{ id: number; group_id: number | null; group_name: string | null; group_summary: string | null; group_total: number }>;
+      WHERE p.id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Array<{ id: number; group_id: number | null; group_name: string | null; group_summary: string | null; group_start_date: string | null; group_due_date: string | null; group_total: number }>;
     rows.forEach(({ id, ...group }) => metadata.set(id, publicSafe ? { group_id: group.group_id, group_name: group.group_name, group_total: 0 } : group));
   }
   const links = publicSafe ? new Map<number, GroupLink[]>() : groupLinksFor([...metadata.values()].flatMap(group => group.group_id ? [group.group_id] : []));

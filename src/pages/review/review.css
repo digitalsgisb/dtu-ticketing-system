@@ -145,14 +145,16 @@
 
 /* Roadmap */
 /* A project has two bars: its plan in green, and what really happened in orange. Status colours are left for the dot beside its name. */
-.rv-roadmap { position: relative; container-type: inline-size; }
+/* --rv-top is where the page starts to show under the top bar, --rv-stick the same place as a sticky offset. */
+.rv-roadmap { position: relative; container-type: inline-size; --rv-tools: 60px; --rv-top: 78px; --rv-stick: 78px; }
+.rv.is-presenting .rv-roadmap { --rv-top: 0px; --rv-stick: -26px; }
 .rv-roadmap .is-plan { --bar: linear-gradient(100deg, rgba(20, 126, 76, .95), rgba(44, 168, 108, .92)); --on-bar: #fff; }
 .rv-roadmap .is-actual { --bar: linear-gradient(100deg, rgba(242, 138, 78, .95), rgba(250, 178, 134, .92)); --on-bar: #431b05; }
 .rv-roadmap-tools { gap: 14px 26px; }
 .rv-range { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 650; }
 .rv-range > button:not(.rv-text-button) { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--glass-edge); background: var(--glass); box-shadow: var(--glass-shadow); font-size: 20px; line-height: 1; color: var(--ink); cursor: pointer; transition: background-color .25s var(--ease); }
 .rv-range > button:not(.rv-text-button):hover { background: #fff; }
-.rv-legend { display: flex; gap: 18px; font-size: 14px; color: var(--muted); }
+.rv-legend { display: flex; gap: 18px; font-size: 16px; font-weight: 600; color: #35505f; }
 .rv-legend span { display: inline-flex; align-items: center; gap: 7px; }
 .rv-legend span::before { content: ""; width: 24px; height: 12px; border-radius: 6px; background: var(--bar); }
 .rv-legend { flex-wrap: wrap; } .rv-legend .is-item::before { background: none; border: 1.5px dashed var(--active); box-shadow: none; }
@@ -163,14 +165,13 @@
 .rv-gantt-head, .rv-gantt-row { display: grid; grid-template-columns: var(--rv-label) minmax(720px, 1fr); }
 .rv-gantt-head { position: sticky; top: 0; z-index: 4; background: rgba(255, 255, 255, .6); border-bottom: 1px solid var(--line); }
 .rv-gantt-corner { border-right: 1px solid var(--line); }
-/* Where the whole timeline fits, the months and weeks stay under the top bar while the page scrolls. Narrower, the chart scrolls sideways instead. */
+/* Where the whole timeline fits, the legend row, months and weeks form the top of the card and stay under the top bar while the page scrolls. Narrower, the chart scrolls sideways instead. */
 @container (min-width: 992px) {
-  .rv-gantt { overflow: clip; }
-  .rv-gantt-head { top: 78px; background: #f7fcfc; box-shadow: 0 6px 16px rgba(8, 52, 70, .1); }
-  .rv.is-presenting .rv-gantt-head { top: -26px; }
+  .rv-gantt { overflow: clip; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
+  .rv-roadmap-tools.rv-summary { position: sticky; top: var(--rv-stick); z-index: 4; flex-wrap: nowrap; height: var(--rv-tools); margin: 0; padding: 0 18px; background: #f7fcfc; box-shadow: 0 1px 0 #f7fcfc; white-space: nowrap; }
+  .rv-gantt-head { top: calc(var(--rv-stick) + var(--rv-tools)); background: #f7fcfc; border-top: 1px solid var(--line); box-shadow: 0 6px 16px rgba(8, 52, 70, .1); }
   /* Scrolling comes to rest with a whole row right under the dates, never one cut in half. The page's own top is a resting place too. */
-  .rv-gantt-row { scroll-snap-align: start; scroll-margin-top: calc(78px + var(--rv-scale) + 1px); }
-  .rv.is-presenting .rv-gantt-row { scroll-margin-top: calc(var(--rv-scale) + 1px); }
+  .rv-gantt-row { scroll-snap-align: start; scroll-margin-top: calc(var(--rv-top) + var(--rv-tools) + var(--rv-scale) + 2px); }
   .rv-fold-body[data-open="false"] .rv-gantt-row { scroll-snap-align: none; }
   .rv-head { scroll-snap-align: start; scroll-margin-top: 400px; }
 }
@@ -232,6 +233,10 @@ button.rv-portfolio-bar { border: 0; font-family: inherit; cursor: pointer; }
 @container (max-width: 62px) { .rv-phase b i, .rv-phase span { display: none; } }
 @container (max-width: 16px) { .rv-phase b { display: none; } }
 /* Folding a portfolio: the space closes smoothly while its projects follow one another. Clip, unlike hidden, keeps the names stuck to the left. */
+.rv-fold-all { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 142px; height: 40px; padding: 0 16px; border: 1px solid #cfe3e4; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgba(8, 52, 70, .1); font: inherit; font-size: 15px; font-weight: 650; color: var(--dtu); cursor: pointer; transition: background-color .2s var(--ease), transform .15s var(--ease); }
+.rv-fold-all:hover { background: #effafa; } .rv-fold-all:active { transform: scale(.97); }
+.rv-fold-all i { width: 9px; height: 9px; margin-top: 5px; border: solid var(--dtu-cyan); border-width: 0 3px 3px 0; transform: rotate(-135deg); transition: transform .25s var(--ease), margin .25s var(--ease); }
+.rv-fold-all[data-folded="true"] i { margin-top: -5px; transform: rotate(45deg); }
 .rv-fold-body { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .42s var(--ease), visibility 0s; }
 .rv-fold-body > div { min-height: 0; overflow: clip; }
 .rv-fold-body .rv-gantt-row { transition: opacity .3s var(--ease) calc(60ms + var(--in) * 45ms), transform .38s cubic-bezier(.2, .8, .2, 1) calc(60ms + var(--in) * 45ms); }
@@ -380,5 +385,5 @@ button.rv-portfolio-bar { border: 0; font-family: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .rv-portfolio-bar:hover:not(.is-shown), .rv-portfolio-bar:hover:not(.is-shown)::after { animation: none; } .rv-portfolio-bar:hover::after { opacity: 1; }
   .rv-banner, .rv-banner::after, .rv-banner-bar i, .rv-panel, .rv-panel-backdrop, .rv-skeleton i, .rv-backdrop i, .rv-content, .rv-bar i, .rv-gantt-bar, .rv-tip, .rv-row.is-child, .rv-add, .rv-work-departments.is-compact { animation: none; }
-  .rv-bar i, .rv-caret, .rv-fold i, .rv-fold-body, .rv-fold-body .rv-gantt-row, .rv-fold-body[data-open="false"], .rv-fold-body[data-open="false"] .rv-gantt-row, .rv-tab-indicator, .rv-work { transition: none; }
+  .rv-bar i, .rv-caret, .rv-fold i, .rv-fold-all, .rv-fold-all i, .rv-fold-body, .rv-fold-body .rv-gantt-row, .rv-fold-body[data-open="false"], .rv-fold-body[data-open="false"] .rv-gantt-row, .rv-tab-indicator, .rv-work { transition: none; }
 }

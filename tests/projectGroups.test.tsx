@@ -10,7 +10,8 @@ import { DashboardProjectSearch, searchDashboardProjects } from "../src/componen
 import type { Item } from "../src/pages/MonthlyReview";
 import { ProjectsPage } from "../src/pages/Projects";
 import { api } from "../src/api";
-vi.mock("../src/auth", () => ({ useAuth: () => ({ user: { id: 7, role: "member", name: "Member" } }) }));
+const viewer = vi.hoisted(() => ({ id: 7, role: "member", name: "Member" }));
+vi.mock("../src/auth", () => ({ useAuth: () => ({ user: viewer }) }));
 vi.mock("../src/i18n", () => ({ useI18n: () => ({ t: (key: string) => key }) }));
 vi.mock("../src/api", async original => ({ ...await original<typeof import("../src/api")>(), api: vi.fn() }));
 const projects = [
@@ -21,7 +22,7 @@ const projects = [
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
   vi.stubGlobal("React", React); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  sessionStorage.clear(); localStorage.clear(); vi.mocked(api).mockReset().mockImplementation(async url => url.endsWith("/users") ? [] : projects);
+  viewer.role = "member"; sessionStorage.clear(); localStorage.clear(); vi.mocked(api).mockReset().mockImplementation(async url => url.endsWith("/users") ? [] : projects);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => { root.unmount(); resetGroupEditing(); }); host.remove(); vi.unstubAllGlobals(); });
@@ -125,6 +126,36 @@ it("opens each card's own system, falls back to its group's, and offers to add o
   expect(action("Hayari Hattoo").querySelector(".pg-system-primary")?.getAttribute("href")).toBe("https://hattoo.example.com/");
   expect(action("Red Tag").querySelector(".pg-system-primary")?.textContent).toContain("Open CMMS");
   expect(action("Energy").querySelector('a.project-card-system-empty[href="/projects/3#system-links"]')).not.toBeNull();
+});
+it("edits a portfolio's start and due date from its own page", async () => {
+  const saved: unknown[] = [];
+  let refuse = true;
+  vi.mocked(api).mockImplementation(async (url, options) => {
+    if (options?.method === "PATCH") { saved.push([url, JSON.parse(String(options.body))]); if (refuse) throw new Error("No network"); return { ok: true }; }
+    return url === "/api/staff/projects" ? projects.map(project => ({ ...project, start_date: "2026-10-05", due_date: "2026-11-27" })) : [];
+  });
+  await act(async () => root.render(<MemoryRouter initialEntries={["/projects?group=10"]}><ProjectsPage /></MemoryRouter>));
+  // Everyone sees the dates; only leads and admins can change them.
+  expect(host.querySelector(".pf-dates")?.textContent).not.toContain("Edit dates");
+  viewer.role = "lead";
+  await act(async () => root.render(<MemoryRouter key="lead" initialEntries={["/projects?group=10"]}><ProjectsPage /></MemoryRouter>));
+  const dates = () => [...host.querySelectorAll(".pf-dates dd")].map(item => item.textContent);
+  const before = dates();
+  expect(before.join()).toMatch(/2026.*2026/);
+  const press = (label: string) => act(async () => [...document.querySelectorAll("button")].find(button => button.textContent === label)!.click());
+  const type = (index: number, value: string) => act(async () => { const input = document.querySelectorAll<HTMLInputElement>('.modal input[type="date"]')[index];
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await press("Edit dates");
+  await type(0, "2027-02-01"); await type(1, "2027-01-01");
+  expect([...document.querySelectorAll("button")].find(button => button.textContent === "Save dates")!.disabled).toBe(true);
+  await type(0, "2026-09-01"); await press("Save dates");
+  expect(saved).toEqual([["/api/staff/monthly-review/groups/10/dates", { startDate: "2026-09-01", dueDate: "2027-01-01" }]]);
+  expect(dates()).toEqual(before);
+  refuse = false;
+  await press("Edit dates"); await type(1, "2027-01-01"); await press("Save dates");
+  expect(saved.at(-1)).toEqual(["/api/staff/monthly-review/groups/10/dates", { startDate: null, dueDate: "2027-01-01" }]);
+  expect(dates()[0]).toBe(before[0]);
+  expect(dates()[1]).toContain("2027");
 });
 it("opens group and search links as filtered project lists", async () => {
   await act(async () => root.render(<MemoryRouter initialEntries={["/projects?group=10&search=red"]}><ProjectsPage /></MemoryRouter>));

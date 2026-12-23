@@ -1,3 +1,4 @@
+import { fromDay, portfolioPlan } from "./review/model";
 import { CategoryBox } from "../components/CategoryBox";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -45,6 +46,7 @@ export function ProjectsPage() {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [showCreate, setShowCreate] = useState<ProjectDraft | true | false>(false);
   const [creating, setCreating] = useState<any[]>([]);
+  const [dating, setDating] = useState<PortfolioDates | null>(null);
   const load = () => api<any[]>("/api/staff/projects").then(setProjects);
 
   useEffect(() => { void load(); void api<any[]>("/api/staff/users").then(setUsers); }, []);
@@ -125,6 +127,17 @@ export function ProjectsPage() {
       .catch(err => notify("error", `${draft.name} was not created. ${(err as Error).message}`, { label: "Try again", run: () => setShowCreate(draft) }))
       .finally(() => setCreating(current => current.filter(item => item.id !== tempId)));
   };
+  const members = portfolio ? projects.filter(project => project.group_id === portfolio.id) : [];
+  const portfolioDates: PortfolioDates = { start: members[0]?.group_start_date ?? "", due: members[0]?.group_due_date ?? "" };
+  /** New dates show straight away and go back if the server refuses them. */
+  const saveDates = (id: number, name: string, next: PortfolioDates) => {
+    const put = (dates: PortfolioDates) => setProjects(list => list?.map(project => project.group_id === id ? { ...project, group_start_date: dates.start || null, group_due_date: dates.due || null } : project) ?? null);
+    setDating(null);
+    put(next);
+    api(`/api/staff/monthly-review/groups/${id}/dates`, json("PATCH", { startDate: next.start || null, dueDate: next.due || null }))
+      .then(() => notify("success", `${name} dates saved`))
+      .catch(err => { put(portfolioDates); notify("error", `The dates were not saved. ${(err as Error).message}`, { label: "Try again", run: () => setDating(next) }); });
+  };
   const shown = creating.length ? [...creating.filter(item => !groupFilter || String(item.group_id) === groupFilter), ...filtered] : filtered;
 
   const canCreateProject = user?.role === "admin" || user?.role === "lead";
@@ -139,6 +152,7 @@ export function ProjectsPage() {
   return (
     <div className="projects-page">
       {portfolio ? <PortfolioHeader portfolio={portfolio} progress={portfolioEntry?.progress ?? null} canCreate={canCreateProject}
+        dates={portfolioDates} members={members} onDates={() => setDating(portfolioDates)}
         onBack={() => navigate("/projects")}
         onQr={() => void api(`/api/staff/portfolios/${portfolio.id}/qr`).then(setQr).catch(err => notify("error", `QR label could not be made. ${(err as Error).message}`))}
         onAdd={() => setShowCreate({ ...emptyProjectDraft, groupId: String(portfolio.id) })} />
@@ -147,6 +161,7 @@ export function ProjectsPage() {
         title={t("projects")}
         actions={<><ProjectGroupControls />{canCreateProject ? <button className="button button-primary" onClick={() => setShowCreate(true)}><PlusIcon />{t("newProject")}</button> : null}</>}
       />}
+      {portfolio && dating && <PortfolioDatesModal name={portfolio.name} value={dating} members={members} id={portfolio.id} onClose={() => setDating(null)} onSave={next => saveDates(portfolio.id, portfolio.name, next)} />}
       <div className="pj-toolbar">
         <div className="search-box pj-search"><SearchIcon /><input aria-label="Search projects" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search" /></div>
         <button type="button" className="pj-filter-toggle" aria-expanded={mobileFiltersOpen} aria-controls="pj-filters" onClick={() => setMobileFiltersOpen(open => !open)}>
@@ -205,12 +220,37 @@ function ProjectCardSystem({ project, onOpenProject }: { project: any; onOpenPro
 type ProjectDraft = { name: string; description: string; departmentId: number | null; departmentName: string; usedBy: number[]; owners: Owner[]; priority: string; startDate: string; dueDate: string; groupId: string };
 const emptyProjectDraft: ProjectDraft = { name: "", description: "", departmentId: null, departmentName: "", usedBy: [], owners: [], priority: "medium", startDate: "", dueDate: "", groupId: "" };
 
+type PortfolioDates = { start: string; due: string };
+/** The dates a portfolio runs between: its own, or those of its projects where it has none. */
+function portfolioSpan(id: number, dates: PortfolioDates, members: any[]) {
+  const span = portfolioPlan({ id, name: "", summary: "", project_ids: [], start_date: dates.start || null, due_date: dates.due || null }, members).span;
+  return { start: dates.start || (span ? fromDay(span.start) : ""), due: dates.due || (span ? fromDay(span.end) : "") };
+}
+
+function PortfolioDatesModal({ id, name, value, members, onClose, onSave }: { id: number; name: string; value: PortfolioDates; members: any[]; onClose: () => void; onSave: (next: PortfolioDates) => void }) {
+  const [form, setForm] = useState(value);
+  const own = portfolioSpan(id, { start: "", due: "" }, members), wrong = Boolean(form.start && form.due && form.due < form.start);
+  return <Modal title={`${name} dates`} onClose={onClose}>
+    <form className="form-stack" onSubmit={event => { event.preventDefault(); if (!wrong) onSave(form); }}>
+      <div className="form-grid pf-dates-form">
+        <label>Start date<input type="date" autoFocus value={form.start} onChange={event => setForm({ ...form, start: event.target.value })} />{!form.start && own.start && <small>First project: {formatDate(own.start)}</small>}</label>
+        <label>Due date<input type="date" aria-invalid={wrong} value={form.due} onChange={event => setForm({ ...form, due: event.target.value })} />{!form.due && own.due && <small>Last project: {formatDate(own.due)}</small>}</label>
+      </div>
+      {wrong && <p role="alert" className="notice notice-error">The due date must be on or after the start date.</p>}
+      <div className="form-actions"><button type="button" className="button button-secondary" onClick={onClose}>Cancel</button><button className="button button-primary" disabled={wrong}>Save dates</button></div>
+    </form>
+  </Modal>;
+}
+
 /** A portfolio's own page header: its numbers, its one QR label, and the way to add a project straight into it. */
-function PortfolioHeader({ portfolio, progress, canCreate, onBack, onQr, onAdd }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; onBack: () => void; onQr: () => void; onAdd: () => void }) {
+function PortfolioHeader({ portfolio, progress, canCreate, dates, members, onBack, onQr, onAdd, onDates }: { portfolio: { id: number; name: string; summary: string; total: number; links: GroupLink[] }; progress: number | null; canCreate: boolean; dates: PortfolioDates; members: any[]; onBack: () => void; onQr: () => void; onAdd: () => void; onDates: () => void }) {
+  const span = portfolioSpan(portfolio.id, dates, members);
   return <header className="pf-header">
     <button type="button" className="briefing-back-link" onClick={onBack}>← All projects</button>
     <div className="pf-top">
-      <div className="pf-title"><span className="pg-eyebrow">Portfolio</span><h1>{portfolio.name}</h1>{portfolio.summary && <p>{portfolio.summary}</p>}</div>
+      <div className="pf-title"><span className="pg-eyebrow">Portfolio</span><h1>{portfolio.name}</h1>{portfolio.summary && <p>{portfolio.summary}</p>}
+        <dl className="pf-dates"><div><dt>Start</dt><dd>{span.start ? formatDate(span.start) : "Not set"}</dd></div><div><dt>{dates.due ? "Due" : "Ends"}</dt><dd>{span.due ? formatDate(span.due) : "Not set"}</dd></div>
+          {canCreate && <button type="button" className="text-link" onClick={onDates}>Edit dates</button>}</dl></div>
       <div className="pf-numbers"><div><strong>{progress == null ? "—" : `${progress}%`}</strong><small>Average</small></div><div><strong>{portfolio.total}</strong><small>{portfolio.total === 1 ? "Project" : "Projects"}</small></div></div>
     </div>
     <div className="pf-actions">

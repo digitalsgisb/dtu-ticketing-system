@@ -64,7 +64,7 @@ monthlyReviewRouter.get("/", (req, res) => {
   const portfolio = (db.prepare(`SELECT p.*, ${ownerNamesSql("owner")} AS owner_name FROM projects p
     LEFT JOIN users owner ON owner.id = p.owner_id ORDER BY p.name COLLATE NOCASE, p.id`).all() as { id: number; group_id: number | null }[])
     .map(project => ({ ...project, links: links.filter(link => link.project_id === project.id), photos: photos.filter(photo => photo.project_id === project.id) }));
-  const groupRows = db.prepare("SELECT id, name, summary, phase1_date, phase2_date, phase3_date, due_date FROM project_groups ORDER BY name COLLATE NOCASE, id").all() as { id: number }[];
+  const groupRows = db.prepare("SELECT id, name, summary, phase1_date, phase2_date, phase3_date, start_date, due_date FROM project_groups ORDER BY name COLLATE NOCASE, id").all() as { id: number }[];
   const groupLinks = groupLinksFor(groupRows.map(group => group.id));
   const groups = groupRows
     .map(group => ({ ...group, links: groupLinks.get(group.id) ?? [], project_ids: portfolio.filter(project => project.group_id === group.id).map(project => project.id) }));
@@ -90,9 +90,10 @@ monthlyReviewRouter.put("/project-dates", (req, res) => {
   const { dates, phases, projectPhases } = parsed.data;
   if (dates.some(entry => backwards(entry.startDate, entry.dueDate) || backwards(entry.actualStart, entry.actualEnd))) return res.status(400).json({ error: "The end date must be on or after the start date" });
   if (phases.some(entry => !inOrder([...entry.dates, entry.dueDate]))) return res.status(400).json({ error: "The phases must start in order, before the due date" });
-  const project = db.prepare("SELECT start_date, due_date FROM projects WHERE id = ?"), group = db.prepare("SELECT id FROM project_groups WHERE id = ?");
+  const project = db.prepare("SELECT start_date, due_date FROM projects WHERE id = ?"), group = db.prepare("SELECT start_date FROM project_groups WHERE id = ?");
   if ([...dates, ...projectPhases].some(entry => !project.get(entry.projectId))) return res.status(404).json({ error: "One of the projects no longer exists" });
   if (phases.some(entry => !group.get(entry.groupId))) return res.status(404).json({ error: "One of the portfolios no longer exists" });
+  if (phases.some(entry => !inOrder([(group.get(entry.groupId) as { start_date: string | null }).start_date, ...entry.dates, entry.dueDate]))) return res.status(400).json({ error: "The portfolio starts after its phases or its due date" });
   // A project's phases fit inside its plan: the one sent along, or the one it already has.
   if (projectPhases.some(({ projectId, dates: days }) => {
     const sent = dates.find(entry => entry.projectId === projectId), old = project.get(projectId) as { start_date: string | null; due_date: string | null };
@@ -212,6 +213,20 @@ function saveGroup(req: AuthenticatedRequest, res: import("express").Response, i
   audit(req.user, id === undefined ? "project_group_created" : "project_group_updated", "project_group", groupId, { name, projectIds, ...(parsedLinks ? { links: parsedLinks.links.length } : {}) }, req.ip);
   res.status(id === undefined ? 201 : 200).json({ id: groupId });
 }
+
+/** A portfolio's own start and due date. Its saved phases have to fit between them. */
+monthlyReviewRouter.patch("/groups/:id/dates", (req, res) => {
+  const parsed = z.object({ startDate: isoDate.nullable(), dueDate: isoDate.nullable() }).safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Enter real dates" });
+  const { startDate, dueDate } = parsed.data, id = Number(req.params.id);
+  const group = db.prepare("SELECT phase1_date, phase2_date, phase3_date FROM project_groups WHERE id = ?").get(id) as Record<string, string | null> | undefined;
+  if (!group) return res.status(404).json({ error: "Portfolio not found" });
+  if (backwards(startDate, dueDate)) return res.status(400).json({ error: "The due date must be on or after the start date" });
+  if (!inOrder([startDate, group.phase1_date, group.phase2_date, group.phase3_date, dueDate])) return res.status(400).json({ error: "Its phases on the Roadmap fall outside these dates. Change the phases there first" });
+  db.prepare("UPDATE project_groups SET start_date = ?, due_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(startDate, dueDate, id);
+  audit((req as unknown as AuthenticatedRequest).user, "portfolio_dates_changed", "project_group", id, { startDate, dueDate }, req.ip);
+  res.json({ ok: true });
+});
 
 monthlyReviewRouter.delete("/groups/:id", (req, res) => {
   const id = Number(req.params.id);
