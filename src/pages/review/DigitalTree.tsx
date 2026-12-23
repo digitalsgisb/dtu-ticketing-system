@@ -3,7 +3,7 @@ import { api, json } from "../../api";
 import { notify } from "../../groupEditing";
 import type { Item } from "../MonthlyReview";
 import { CrownIcon, DepartmentIcon, DoneIcon } from "./departmentIcons";
-import { adoptionTotal, buildBranches, byDivision, shortName, type Adoption, type Branch, type Department, type TreeData } from "./departments";
+import { adoptionTotal, buildBranches, byPortfolio, byDivision, shortName, type Adoption, type Branch, type Department, type TreeData } from "./departments";
 import { DepartmentScreen, type DepartmentEdits } from "./DepartmentScreen";
 import { OrgChart } from "./OrgChart";
 import { isDone, toneLabel, type Tone } from "./model";
@@ -151,8 +151,8 @@ export function DigitalTree({ look = "chart", portfolios = noPortfolios, month, 
         {view !== "chart" && supported && <button type="button" className="dt-tool dt-switch" onClick={() => choose(view === "tree" ? "tiles" : "tree")}>{view === "tree" ? "Show as tiles" : "Show the tree"}</button>}
       </div>
     </footer>
-    {selected && <DepartmentScreen key={`${selected.department.id}-${draft?.id === selected.department.id ? "again" : ""}`} branch={selected} monthLabel={monthLabel} draft={draft?.id === selected.department.id ? draft.edits : undefined}
-      onStep={step} onClose={close} onSave={edits => saveDepartment(selected, edits)} onOpenProject={id => onOpenProject(id, selected.projects.map(project => project.item.id))} />}
+    {selected && <DepartmentScreen key={`${selected.department.id}-${draft?.id === selected.department.id ? "again" : ""}`} branch={selected} portfolios={portfolios} monthLabel={monthLabel} draft={draft?.id === selected.department.id ? draft.edits : undefined}
+      onStep={step} onClose={close} onSave={edits => saveDepartment(selected, edits)} onOpenProject={id => onOpenProject(id, byPortfolio(selected.projects, portfolios).flatMap(group => group.projects.map(project => project.item.id)))} />}
     {open === "unplaced" && <aside className="dt-screen" aria-label="Projects not placed">
       <header className="dt-screen-head"><div><h2>Not placed</h2><p>Pick the department each project belongs to.</p></div><div className="dt-screen-nav"><button type="button" aria-label="Back to the tree" onClick={close}>×</button></div></header>
       <ul className="dt-place">{unplaced.map(item => <li key={item.id}><span><strong>{item.name}</strong><small>Typed as “{item.department_name}”</small></span>

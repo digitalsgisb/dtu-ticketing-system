@@ -191,9 +191,9 @@ export function RequestDetailPage() {
               <div><span className="eyebrow">Supporting documents</span><strong>Documents uploaded with this request</strong></div>
               {data.attachments?.length > 0 && <span>{data.attachments.length} file{data.attachments.length === 1 ? "" : "s"}</span>}
             </div>
-            {data.attachments?.length > 0 ? <div className="request-document-list">{data.attachments.map((attachment: any) => <a className="request-document" href={`/api/staff/attachments/${attachment.id}`} key={attachment.id}>
+            {data.attachments?.length > 0 ? <div className="request-document-list">{data.attachments.map((attachment: any) => <a className="request-document" href={`/api/staff/attachments/${attachment.id}`} data-photo={attachment.mime_type?.startsWith("image/") ? attachment.original_name : undefined} key={attachment.id}>
               <span className="request-document-icon" aria-hidden="true">↓</span>
-              <span><strong>{attachment.original_name}</strong><small>{attachment.size ? `${Math.ceil(attachment.size / 1024)} KB` : "Supporting document"} · Click to download</small></span>
+              <span><strong>{attachment.original_name}</strong><small>{attachment.size ? `${Math.ceil(attachment.size / 1024)} KB` : "Supporting document"} · {attachment.mime_type?.startsWith("image/") ? "Click to view" : "Click to download"}</small></span>
             </a>)}</div> : <div className="request-document-empty"><span aria-hidden="true">—</span><div><strong>No document uploaded</strong><small>The requester did not attach any supporting files.</small></div></div>}
           </div>
         </section>

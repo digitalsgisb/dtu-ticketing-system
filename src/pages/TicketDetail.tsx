@@ -209,7 +209,7 @@ function CompletionEvidence({ data }: { data: any }) {
     const files = data.attachments.filter((attachment: any) => attachment.comment_id === comment.id);
     return <><small>Submitted by {comment.author_name}</small><p>{comment.body}</p>{files.length > 0 && <div className="completion-evidence-files">{files.map((file: any) => {
       const previewable = file.mime_type.startsWith("image/") || file.mime_type === "application/pdf";
-      return <a key={file.id} href={`/api/staff/attachments/${file.id}${previewable ? "/preview" : ""}`} target={previewable ? "_blank" : undefined} rel={previewable ? "noopener noreferrer" : undefined}>
+      return <a key={file.id} href={`/api/staff/attachments/${file.id}${previewable ? "/preview" : ""}`} data-photo={file.mime_type.startsWith("image/") ? file.original_name : undefined} target={previewable ? "_blank" : undefined} rel={previewable ? "noopener noreferrer" : undefined}>
       {file.mime_type.startsWith("image/") && <img src={`/api/staff/attachments/${file.id}/preview`} alt={file.original_name} />}
       <span>📎 {file.original_name}</span></a>;
     })}</div>}</>;
@@ -235,7 +235,7 @@ function ConversationFiles({ files }: { files: ConversationAttachment[] }) {
   return <div className="chat-files">{files.map(file => {
     const isImage = ["image/jpeg", "image/png", "image/webp"].includes(file.mime_type);
     const previewable = isImage || file.mime_type === "application/pdf";
-    return <a className="chat-file" key={file.id} href={`/api/staff/attachments/${file.id}${previewable ? "/preview" : ""}`} target={previewable ? "_blank" : undefined} rel={previewable ? "noopener noreferrer" : undefined}>
+    return <a className="chat-file" key={file.id} href={`/api/staff/attachments/${file.id}${previewable ? "/preview" : ""}`} data-photo={isImage ? file.original_name : undefined} target={previewable ? "_blank" : undefined} rel={previewable ? "noopener noreferrer" : undefined}>
       {isImage && <img src={`/api/staff/attachments/${file.id}/preview`} alt={file.original_name} loading="lazy" />}
       <span>{isImage ? "" : "📎 "}{file.original_name}<small>{Math.ceil(file.size / 1024)} KB · {previewable ? "Open" : "Download"}</small></span>
     </a>;

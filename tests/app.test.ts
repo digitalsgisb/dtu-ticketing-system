@@ -1036,7 +1036,7 @@ describe("DTU Control Centre API", () => {
   });
 
   it("saves many project dates at once, all or none", async () => {
-    const save = (dates: object[], phases: object[] = []) => request(app).put("/api/staff/monthly-review/project-dates").set("Cookie", cookie).set("x-csrf-token", csrf).send({ dates: dates.map(entry => ({ actualStart: null, actualEnd: null, ...entry })), phases });
+    const save = (dates: object[], phases: object[] = [], projectPhases: object[] = []) => request(app).put("/api/staff/monthly-review/project-dates").set("Cookie", cookie).set("x-csrf-token", csrf).send({ dates: dates.map(entry => ({ actualStart: null, actualEnd: null, ...entry })), phases, projectPhases });
     const add = db.prepare("INSERT INTO projects(project_no, name, department_name, qr_token) VALUES (?, ?, 'DTU', ?)");
     const [one, two] = ["T-DATE-1", "T-DATE-2"].map(no => Number(add.run(no, no, no).lastInsertRowid));
     const stored = () => db.prepare("SELECT start_date, due_date, actual_start, actual_end FROM projects WHERE id IN (?, ?) ORDER BY id").all(one, two);
@@ -1059,6 +1059,14 @@ describe("DTU Control Centre API", () => {
     expect(phases()).toMatchObject({ phase1_date: "2026-10-31" });
     db.prepare("DELETE FROM project_groups WHERE id = ?").run(group);
     expect(stored()).toEqual(saved);
+    // A project's own phases have to fit its plan: the saved one, or the one sent along.
+    const own = () => db.prepare("SELECT phase1_date, phase2_date, phase3_date FROM projects WHERE id = ?").get(one);
+    expect((await save([], [], [{ projectId: one, dates: ["2026-11-06", null, "2026-11-20"] }])).status).toBe(200);
+    expect(own()).toEqual({ phase1_date: "2026-11-06", phase2_date: null, phase3_date: "2026-11-20" });
+    expect((await save([], [], [{ projectId: one, dates: [null, null, "2026-12-20"] }])).body.error).toBe("The phases must start in order, between the project's planned start and end");
+    expect((await save([{ projectId: one, startDate: "2026-11-02", dueDate: "2026-12-31" }], [], [{ projectId: one, dates: [null, null, "2026-12-20"] }])).status).toBe(200);
+    expect(own()).toEqual({ phase1_date: null, phase2_date: null, phase3_date: "2026-12-20" });
+    expect((await save([], [], [{ projectId: 999999, dates: [null, null, null] }])).status).toBe(404);
     db.prepare("DELETE FROM projects WHERE id IN (?, ?)").run(one, two);
   });
 

@@ -77,7 +77,7 @@ export function ProjectPanel({ id, month, order, onSelect, onClose }: { id: numb
           <div className="rv-update-head"><time>{formatDate(update.created_at)}</time>{update.progress != null && <span>{update.progress}%</span>}</div>
           {update.body && <p>{update.body}</p>}
           {update.next_action && <p className="rv-update-next"><span>Next</span>{update.next_action}</p>}
-          {update.images.length > 0 && <div className="rv-update-photos">{update.images.map(image => <a key={image.id} href={`/api/staff/projects/progress-images/${image.id}`} target="_blank" rel="noreferrer"><img src={`/api/staff/projects/progress-images/${image.id}`} alt={`Photo from the ${formatDate(update.created_at)} update`} loading="lazy" decoding="async" /></a>)}</div>}
+          {update.images.length > 0 && <div className="rv-update-photos">{update.images.map(image => <a key={image.id} href={`/api/staff/projects/progress-images/${image.id}`} data-photo={`${project.name}, ${formatDate(update.created_at)}`} target="_blank" rel="noreferrer"><img src={`/api/staff/projects/progress-images/${image.id}`} alt={`Photo from the ${formatDate(update.created_at)} update`} loading="lazy" decoding="async" /></a>)}</div>}
         </li>)}</ol>
         <Link className="rv-panel-link" to={`/projects/${project.id}`}>Open the full project</Link>
       </div>}
