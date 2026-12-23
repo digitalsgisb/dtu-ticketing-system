@@ -1057,6 +1057,17 @@ describe("DTU Control Centre API", () => {
     expect((await save([good], [{ groupId: 999999, dates: [null, null, null], dueDate: null }])).status).toBe(404);
     expect((await save([])).status).toBe(400);
     expect(phases()).toMatchObject({ phase1_date: "2026-10-31" });
+    // A portfolio's own start and due date, around the phases saved above.
+    const span = (startDate: string | null, dueDate: string | null, id = group, as = cookie, token = csrf) => request(app).patch(`/api/staff/monthly-review/groups/${id}/dates`).set("Cookie", as).set("x-csrf-token", token).send({ startDate, dueDate });
+    const dated = () => db.prepare("SELECT start_date, due_date, phase1_date FROM project_groups WHERE id = ?").get(group);
+    expect((await span("2026-10-01", "2027-02-15")).status).toBe(200);
+    expect(dated()).toEqual({ start_date: "2026-10-01", due_date: "2027-02-15", phase1_date: "2026-10-31" });
+    for (const [start, due] of [["2027-03-01", "2027-02-01"], ["2026-11-15", null], [null, "2026-12-01"], ["2026-02-30", null]]) expect((await span(start, due)).status).toBe(400);
+    expect((await span(null, null, 999999)).status).toBe(404);
+    expect((await save([], [{ groupId: group, dates: ["2026-09-15", null, null], dueDate: null }])).status).toBe(400);
+    expect(dated()).toMatchObject({ start_date: "2026-10-01", due_date: "2027-02-15" });
+    db.prepare("UPDATE projects SET group_id = ? WHERE id = ?").run(group, one);
+    expect((await request(app).get("/api/staff/projects").set("Cookie", cookie)).body.find((project: { id: number }) => project.id === one)).toMatchObject({ group_start_date: "2026-10-01", group_due_date: "2027-02-15" });
     db.prepare("DELETE FROM project_groups WHERE id = ?").run(group);
     expect(stored()).toEqual(saved);
     // A project's own phases have to fit its plan: the saved one, or the one sent along.

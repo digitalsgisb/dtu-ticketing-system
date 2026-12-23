@@ -53,7 +53,7 @@ export function ProjectDates({ projects, groups, draft, focusId, onSave, onClose
   const put = (map: Map<number, string[]>, id: number, index: number, value: string) => new Map(map).set(id, map.get(id)!.map((old, at) => at === index ? value : old));
 
   const wrong = (id: number) => { const [start, end, actualStart, actualEnd] = dates.get(id)!; return backwards(start, end) || backwards(actualStart, actualEnd); };
-  const outOfOrder = (id: number) => { const set = phases.get(id)!.filter(Boolean); return set.some((date, index) => index > 0 && date < set[index - 1]); };
+  const outOfOrder = (id: number) => { const set = [short(groups.find(group => group.id === id)?.start_date), ...phases.get(id)!].filter(Boolean); return set.some((date, index) => index > 0 && date < set[index - 1]); };
   const changed: DateChanges = {
     dates: rows.flatMap(project => { const now = dates.get(project.id)!; if (now.join() === saved(project).join()) return [];
       const [startDate, dueDate, actualStart, actualEnd] = now.map(value => value || null); return [{ projectId: project.id, startDate, dueDate, actualStart, actualEnd }]; }),
@@ -61,7 +61,7 @@ export function ProjectDates({ projects, groups, draft, focusId, onSave, onClose
       return next.join() === before.join() ? [] : [{ groupId: group.id, dates: next.slice(0, 3).map(value => value || null), dueDate: next[3] || null }]; }),
     projectPhases: singles.flatMap(project => { const { next, edited } = ownPhases(project); return edited ? [{ projectId: project.id, dates: next.map(value => value || null) }] : []; })
   };
-  /** A due date before the portfolio's first project leaves nothing to draw. */
+  /** A due date before the portfolio starts leaves nothing to draw. */
   const tooEarly = (group: ProjectGroup) => { const due = phases.get(group.id)![3], span = portfolioPlan(group, projects).span; return Boolean(due && span && toDay(due) < span.start); };
   const count = changed.dates.length + changed.phases.length + changed.projectPhases.length, bad = rows.some(project => wrong(project.id)) || singles.some(project => ownPhases(project).wrong) || shownGroups.some(group => outOfOrder(group.id) || tooEarly(group));
   /** For work that went to plan: empty actual dates take the planned ones, never later than today. Nothing is saved until Save. */
@@ -79,7 +79,7 @@ export function ProjectDates({ projects, groups, draft, focusId, onSave, onClose
         {group && <div className="rv-dates-row is-phases" data-id={`g-${group.id}`}><div><strong>Portfolio</strong><small>{phaseDates(group).some(Boolean) ? "Clear a phase to estimate it again." : "Phases are estimated until you change them."}</small></div>
           {phaseNames.slice(1).map((name, index) => <label key={name}>{index + 2} {name} starts<input type="date" aria-label={`Start of phase ${index + 2} of ${group.name}`} aria-invalid={outOfOrder(group.id)} value={phases.get(group.id)![index]} onChange={event => setPhases(current => put(current, group.id, index, event.target.value))} /></label>)}
           <label className="is-due">Due date<input type="date" aria-label={`Due date of ${group.name}`} aria-invalid={outOfOrder(group.id) || tooEarly(group)} value={phases.get(group.id)![3]} onChange={event => setDue(group, event.target.value)} /></label>
-          {tooEarly(group) ? <p role="alert">The due date is before the first project starts.</p> : outOfOrder(group.id) && <p role="alert">The phases must start in order, before the due date.</p>}</div>}
+          {tooEarly(group) ? <p role="alert">The due date is before the portfolio starts.</p> : outOfOrder(group.id) && <p role="alert">The phases must start in order, between the portfolio's start and its due date.</p>}</div>}
         {members.map(project => { const own = group ? null : ownPhases(project); return <div key={project.id} className="rv-dates-row" data-id={`p-${project.id}`}>
           <div><strong>{project.name}</strong><small className={`is-${statusTone(project.status)}`}>{statusLabel(project.status)}</small></div>
           {fields.map(([label], index) => <label key={label} className={index < 2 ? "is-plan" : "is-actual"}>{index < 2 ? `Planned ${label.toLowerCase()}` : label}<input type="date" aria-label={`${label} of ${project.name}`} value={dates.get(project.id)![index]} aria-invalid={index % 2 === 1 && backwards(dates.get(project.id)![index - 1], dates.get(project.id)![index])} onChange={event => setDates(current => put(current, project.id, index, event.target.value))} /></label>)}

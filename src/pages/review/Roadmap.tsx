@@ -251,7 +251,7 @@ export function Roadmap({ month, items: saved, projects: savedProjects, groups: 
       <div className="rv-legend" aria-label="Legend"><span className="is-plan">Planned</span><span className="is-actual">Actual</span>{items.length > 0 && <span className="is-item">Extra plan</span>}</div>
       <div className="rv-summary-tools">
         <label className="rv-switch"><input type="checkbox" checked={editing} onChange={event => { setEditing(event.target.checked); setDrag(null); }} />Edit</label>
-        {foldable.length > 0 && <button className="rv-text-button" onClick={() => setFolded(allFolded ? new Set() : new Set(foldable.map(band => band.key)))}>{allFolded ? "Show all projects" : "Hide all projects"}</button>}
+        {foldable.length > 0 && <button type="button" className="rv-fold-all" data-folded={allFolded} onClick={() => setFolded(allFolded ? new Set() : new Set(foldable.map(band => band.key)))}>{allFolded ? "Expand all" : "Collapse all"}<i aria-hidden="true" /></button>}
         {editing && <button className="rv-text-button" onClick={() => setDating({})}>Set dates</button>}
         {editing && <button className="rv-add" onClick={() => setDraft(emptyDraft(fromDay(Math.max(today, range.start))))}>Add item</button>}
       </div>

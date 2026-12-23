@@ -195,6 +195,10 @@ it("estimates a portfolio's phases from its projects, with two weeks for handove
   expect(plan({ phase2_date: "2026-09-10" }).slice(0, 3)).toEqual(["2026-09-01 2026-09-09", "2026-09-10 2026-09-10", "2026-09-10 2026-12-09"]);
   expect(plan({}, "2026-12-07", "2026-12-14").at(-1)).toBe("2026-12-13 2026-12-14");
   expect(portfolioPlan(group, []).phases).toEqual([]);
+  // Its own start wins over its first project's, and both dates are enough without any dated project.
+  expect(plan({ start_date: "2026-08-03" })[0]).toMatch(/^2026-08-03 /);
+  expect(portfolioPlan({ ...group, start_date: "2026-08-03", due_date: "2026-12-13" }, []).span).toEqual({ start: toDay("2026-08-03"), end: toDay("2026-12-13") });
+  expect(portfolioPlan({ ...group, start_date: "2026-08-03" }, []).span).toBeUndefined();
   // A due date ends the portfolio, whether its projects finish before or after it.
   expect(plan({ due_date: "2027-01-31" }).at(-1)).toBe("2027-01-18 2027-01-31");
   expect(plan({ due_date: "2026-12-13" }).at(-1)).toBe("2026-11-30 2026-12-13");
@@ -207,7 +211,7 @@ it("sets a portfolio's due date, moves its estimated phases and saves only what 
   const field = (label: string) => document.querySelector<HTMLInputElement>(`.rv-dates [aria-label="${label} of Safety Digital"]`)!;
   expect(field("Due date").value).toBe("");
   await type(field("Due date"), "2020-01-01");
-  expect(document.querySelector(".rv-dates [role=alert]")?.textContent).toContain("before the first project starts"); expect(button("Save 1 change")!.disabled).toBe(true);
+  expect(document.querySelector(".rv-dates [role=alert]")?.textContent).toContain("before the portfolio starts"); expect(button("Save 1 change")!.disabled).toBe(true);
   await type(field("Due date"), "2027-03-31"); expect(field("Start of phase 4").value).toBe("2027-03-18");
   await click("Save 1 change");
   const sent = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PUT").at(-1)!;
@@ -279,6 +283,11 @@ it("shows a portfolio as one bar with its phases and folds its projects away", a
   expect(reachable()).not.toContain("Hayari Hattoo"); expect(reachable()).toContain("Future portal");
   await act(async () => row().querySelector<HTMLButtonElement>(".rv-fold")!.click());
   expect(reachable()).toContain("Hayari Hattoo");
+  // One button for every portfolio: it collapses until all are closed, then opens them again.
+  const all = () => host.querySelector<HTMLButtonElement>(".rv-fold-all")!, open = () => [...host.querySelectorAll(".rv-fold:not(:disabled)")].filter(fold => fold.getAttribute("aria-expanded") === "true").length;
+  const every = open(); expect(every).toBeGreaterThan(0); expect(all().textContent).toBe("Collapse all");
+  await act(async () => all().click()); expect(open()).toBe(0); expect(all().textContent).toBe("Expand all");
+  await act(async () => all().click()); expect(open()).toBe(every);
 });
 
 it("adds a roadmap item at once and takes it back with an edit option when the server refuses", async () => {

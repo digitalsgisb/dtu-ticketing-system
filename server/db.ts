@@ -519,7 +519,8 @@ ensureColumn("projects", "group_id", "INTEGER REFERENCES project_groups(id) ON D
 ensureColumn("project_groups", "qr_token", "TEXT");
 // When a portfolio starts its later phases: develop, user testing, handover. Research, the first, starts with its first project.
 for (const phase of [1, 2, 3]) ensureColumn("project_groups", `phase${phase}_date`, "TEXT");
-// When the portfolio should be finished; without one it ends with its last project.
+// When the portfolio starts and should be finished; without them it starts with its first project and ends with its last.
+ensureColumn("project_groups", "start_date", "TEXT");
 ensureColumn("project_groups", "due_date", "TEXT");
 // start_date and due_date are the plan; these are when the work really started and finished.
 ensureColumn("projects", "actual_start", "TEXT");
