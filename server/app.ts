@@ -74,7 +74,7 @@ app.get("/api/wallboard/iot", blockStaffOnPublicHost, (_req, res) => {
 app.get("/api/wallboard", blockStaffOnPublicHost, (_req, res) => {
   const today = malaysiaDate();
   const stats = {
-    activeProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE status IN ('planned','in_progress','on_hold','complete_monitoring')").get() as { n: number }).n,
+    activeProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE status IN ('planned','in_progress','on_hold','complete_monitoring','prototype')").get() as { n: number }).n,
     openIssues: (db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE type = 'issue' AND status NOT IN ('resolved','closed')").get() as { n: number }).n,
     overdue: (db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE due_date < ? AND status NOT IN ('resolved','closed')").get(today) as { n: number }).n,
     completedMonth: (db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE status IN ('resolved','closed') AND resolved_at >= datetime(?)").get(malaysiaMonthStartUtc()) as { n: number }).n
@@ -86,10 +86,10 @@ app.get("/api/wallboard", blockStaffOnPublicHost, (_req, res) => {
         JOIN project_updates pu ON pu.id = pui.project_update_id
         WHERE pu.project_id = p.id ORDER BY pui.created_at DESC, pui.id DESC LIMIT 1) AS latest_image_id
     FROM projects p LEFT JOIN users u ON u.id = p.owner_id
-    WHERE p.status IN ('planned','in_progress','on_hold','complete_monitoring','completed')
+    WHERE p.status IN ('planned','in_progress','on_hold','complete_monitoring','prototype','completed')
     ORDER BY CASE p.status
         WHEN 'in_progress' THEN 0 WHEN 'on_hold' THEN 1 WHEN 'planned' THEN 2
-        WHEN 'complete_monitoring' THEN 3 WHEN 'completed' THEN 4 ELSE 5 END,
+        WHEN 'complete_monitoring' THEN 3 WHEN 'prototype' THEN 4 WHEN 'completed' THEN 5 ELSE 6 END,
       p.progress DESC,
       CASE p.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
       CASE WHEN p.status = 'completed' THEN p.updated_at END DESC, p.due_date

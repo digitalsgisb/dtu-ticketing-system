@@ -23,7 +23,7 @@ export function MonthlyRequestDetails({ id, portfolio, onProject, onClose }: { i
   }, [id, retry]);
   const item = data?.item;
   const project = data?.project ? { ...portfolio.find(item => item.id === data.project?.id), ...data.project } : null;
-  const progress = project && ["completed", "complete_monitoring"].includes(project.status || "") ? 100 : project?.progress;
+  const progress = project && ["completed", "complete_monitoring", "prototype"].includes(project.status || "") ? 100 : project?.progress;
   return <PortfolioDialog title={item?.title || "Request details"} onClose={onClose}>
     {error ? <><ErrorNotice message={error} /><button className="button button-secondary" onClick={() => setRetry(value => value + 1)}>Retry</button></> : !item ? <p role="status">Loading request…</p> : <>
       <div className="mr-detail-position"><span>{item.request_no}</span><Badge value={item.status} />{item.urgency && <Badge value={item.urgency} kind="priority" />}</div>

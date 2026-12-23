@@ -82,10 +82,10 @@ const storyImageSlots = new Set(["overview", "challenge", "solution"]);
 const galleryUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 4 * 1024 * 1024, files: 8 } });
 const statuses = ["new", "triaged", "assigned", "in_progress", "waiting", "resolved", "closed"] as const;
 const priorities = ["low", "medium", "high", "critical"] as const;
-const projectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "completed", "cancelled"] as const;
-const activeProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring"] as const;
-const mutableProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "completed"] as const;
-const completeLikeProjectStatuses = new Set<string>(["complete_monitoring", "completed"]);
+const projectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "prototype", "completed", "cancelled"] as const;
+const activeProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "prototype"] as const;
+const mutableProjectStatuses = ["planned", "in_progress", "on_hold", "complete_monitoring", "prototype", "completed"] as const;
+const completeLikeProjectStatuses = new Set<string>(["complete_monitoring", "prototype", "completed"]);
 const staffPassword = z.string().min(12).max(200).regex(/[A-Z]/).regex(/[a-z]/).regex(/[^A-Za-z]/);
 
 function normalizeImageUploads(files: Express.Multer.File[]) {
@@ -596,7 +596,7 @@ staffRouter.get("/dashboard", (req, res) => {
   const user = (req as AuthenticatedRequest).user;
   const today = malaysiaDate();
   const stats = {
-    activeProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE status IN ('planned','in_progress','on_hold','complete_monitoring')").get() as { n: number }).n,
+    activeProjects: (db.prepare("SELECT COUNT(*) AS n FROM projects WHERE status IN ('planned','in_progress','on_hold','complete_monitoring','prototype')").get() as { n: number }).n,
     openIssues: (db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE type = 'issue' AND status NOT IN ('resolved','closed')").get() as { n: number }).n,
     overdue: (db.prepare("SELECT COUNT(*) AS n FROM work_items WHERE due_date < ? AND status NOT IN ('resolved','closed')").get(today) as { n: number }).n,
     untriaged: (db.prepare("SELECT COUNT(*) AS n FROM project_requests WHERE status IN ('submitted','triage')").get() as { n: number }).n,

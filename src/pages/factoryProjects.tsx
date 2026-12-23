@@ -28,7 +28,7 @@ export function projectForFactoryPin(projects: FactoryProject[] | null, pin: Fac
 }
 
 export function factoryProjectProgress(project: FactoryProject): number | null {
-  if (["completed", "complete_monitoring"].includes(project.status)) return 100;
+  if (["completed", "complete_monitoring", "prototype"].includes(project.status)) return 100;
   if (project.progress == null || !Number.isFinite(Number(project.progress))) return null;
   return Math.max(0, Math.min(100, Number(project.progress)));
 }

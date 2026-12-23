@@ -55,7 +55,7 @@ export function adoptionTotal(entries: Adoption[]) {
   return { now, change: now != null && before != null ? now - before : null };
 }
 
-const toneOrder: Tone[] = ["active", "hold", "planned", "done", "monitoring", "muted"];
+const toneOrder: Tone[] = ["active", "hold", "planned", "done", "monitoring", "prototype", "muted"];
 
 /** Projects as the tree shows them: today's figures for the running month, otherwise what was recorded by month end. */
 export function treeItems(report: { projects?: Item[]; portfolio?: Item[] } | null, running: boolean) {

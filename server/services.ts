@@ -176,7 +176,7 @@ function emailParagraphs(value: string) {
 
 export function submissionUpdateEmailContent(input: SubmissionUpdateEmailInput) {
   const subject = `${input.headline} – ${input.referenceNo}`;
-  const status = input.status.replaceAll("_", " ").replace(/\b\w/g, character => character.toUpperCase());
+  const status = input.status === "prototype" ? "Prototype Complete" : input.status.replaceAll("_", " ").replace(/\b\w/g, character => character.toUpperCase());
   const details = [
     `Reference: ${input.referenceNo}`,
     input.projectNo ? `Project: ${input.projectNo}` : "",

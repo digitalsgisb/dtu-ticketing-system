@@ -5,7 +5,7 @@ import type { Item } from "./MonthlyReview";
 import { saveGroup, ungroupGroup, type GroupDraft } from "../groupEditing";
 import "./monthly-review.css";
 
-export type ProjectGroup = { id: number; name: string; summary: string; project_ids: number[]; phase1_date?: string | null; phase2_date?: string | null; phase3_date?: string | null; links?: { id?: number; title: string; url: string }[] };
+export type ProjectGroup = { id: number; name: string; summary: string; project_ids: number[]; phase1_date?: string | null; phase2_date?: string | null; phase3_date?: string | null; due_date?: string | null; links?: { id?: number; title: string; url: string }[] };
 type GroupLinkSlot = { title: string; url: string };
 const groupLinkSlotCount = 4;
 const groupLinkSlots = (links: GroupLinkSlot[] = []): GroupLinkSlot[] => [...links.slice(0, groupLinkSlotCount).map(({ title, url }) => ({ title, url })), ...Array.from({ length: Math.max(0, groupLinkSlotCount - links.length) }, () => ({ title: "", url: "" }))];

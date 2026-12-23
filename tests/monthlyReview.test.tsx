@@ -150,9 +150,9 @@ it("leaves out projects that ended before the weeks shown, and counts them", asy
 
 it("shows finished and on-hold projects on the roadmap too, but not cancelled ones", () => {
   const dates = { start_date: "2026-11-02", due_date: "2026-11-20" };
-  const all = ["planned", "in_progress", "on_hold", "completed", "complete_monitoring", "cancelled"].map((status, index) => ({ ...base, id: 20 + index, name: status, status, ...dates }));
+  const all = ["planned", "in_progress", "on_hold", "completed", "complete_monitoring", "prototype", "cancelled"].map((status, index) => ({ ...base, id: 20 + index, name: status, status, ...dates }));
   const { bands, undated } = roadmapBands([], [...all, { ...base, id: 30, name: "Backwards", status: "planned", start_date: "2026-11-20", due_date: "2026-11-02" }], []);
-  expect(bands.flatMap(band => band.bars.map(bar => bar.title)).sort()).toEqual(["complete_monitoring", "completed", "in_progress", "on_hold", "planned"]);
+  expect(bands.flatMap(band => band.bars.map(bar => bar.title)).sort()).toEqual(["complete_monitoring", "completed", "in_progress", "on_hold", "planned", "prototype"]);
   expect(undated).toBe(1);
 });
 
@@ -195,6 +195,24 @@ it("estimates a portfolio's phases from its projects, with two weeks for handove
   expect(plan({ phase2_date: "2026-09-10" }).slice(0, 3)).toEqual(["2026-09-01 2026-09-09", "2026-09-10 2026-09-10", "2026-09-10 2026-12-09"]);
   expect(plan({}, "2026-12-07", "2026-12-14").at(-1)).toBe("2026-12-13 2026-12-14");
   expect(portfolioPlan(group, []).phases).toEqual([]);
+  // A due date ends the portfolio, whether its projects finish before or after it.
+  expect(plan({ due_date: "2027-01-31" }).at(-1)).toBe("2027-01-18 2027-01-31");
+  expect(plan({ due_date: "2026-12-13" }).at(-1)).toBe("2026-11-30 2026-12-13");
+  expect(portfolioPlan({ ...group, due_date: "2026-12-13" }, [{ ...base, id: 60, group_id: group.id, status: "completed", start_date: "2026-09-01", due_date: "2026-12-23" }]).over).toBe(10);
+});
+
+it("sets a portfolio's due date, moves its estimated phases and saves only what changed", async () => {
+  vi.mocked(api).mockImplementation(async (_url: string, options?: RequestInit) => options?.method === "PUT" ? { ok: true } : report());
+  await render("roadmap"); await click("Add dates");
+  const field = (label: string) => document.querySelector<HTMLInputElement>(`.rv-dates [aria-label="${label} of Safety Digital"]`)!;
+  expect(field("Due date").value).toBe("");
+  await type(field("Due date"), "2020-01-01");
+  expect(document.querySelector(".rv-dates [role=alert]")?.textContent).toContain("before the first project starts"); expect(button("Save 1 change")!.disabled).toBe(true);
+  await type(field("Due date"), "2027-03-31"); expect(field("Start of phase 4").value).toBe("2027-03-18");
+  await click("Save 1 change");
+  const sent = vi.mocked(api).mock.calls.filter(([, options]) => options?.method === "PUT").at(-1)!;
+  expect(JSON.parse(String(sent[1]!.body))).toEqual({ dates: [], phases: [{ groupId: groups[0].id, dates: [null, null, null], dueDate: "2027-03-31" }] });
+  expect(host.querySelector(".rv-portfolio-bar")!.getAttribute("aria-label")).toMatch(/phase 4 Handover 18 Mar . 31 Mar/);
 });
 
 it("shows a portfolio as one bar with its phases and folds its projects away", async () => {

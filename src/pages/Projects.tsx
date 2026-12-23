@@ -16,8 +16,8 @@ import { QrModal } from "./ProjectDetail";
 import { OwnerPicker, ownerPeople, type Owner } from "../components/OwnerPicker";
 import { DepartmentPicker } from "../components/DepartmentPicker";
 
-const completeLikeProjectStatuses = new Set(["complete_monitoring", "completed"]);
-const projectStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"], ["cancelled", "Cancelled"]] as const;
+const completeLikeProjectStatuses = new Set(["complete_monitoring", "prototype", "completed"]);
+const projectStatusFilters = [["all", "All"], ["in_progress", "In progress"], ["complete_monitoring", "Monitoring"], ["prototype", "Prototype"], ["on_hold", "On hold"], ["planned", "Planned"], ["completed", "Completed"], ["cancelled", "Cancelled"]] as const;
 const projectNavigationKey = "dtu-project-presentation";
 const projectScrollKey = "dtu-project-return-scroll";
 

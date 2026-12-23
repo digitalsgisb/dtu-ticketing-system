@@ -44,5 +44,6 @@ export function formatDate(value?: string | null, withTime = false) {
 
 export function humanize(value?: string | null) {
   if (value === "complete_monitoring") return "Complete and Monitoring";
+  if (value === "prototype") return "Prototype Complete";
   return value ? value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase()) : "—";
 }

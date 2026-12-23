@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS projects (
   department_id INTEGER REFERENCES departments(id),
   department_name TEXT NOT NULL,
   owner_id INTEGER REFERENCES users(id),
-  status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','on_hold','complete_monitoring','completed','cancelled')),
+  status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','in_progress','on_hold','complete_monitoring','prototype','completed','cancelled')),
   priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('low','medium','high','critical')),
   start_date TEXT,
   due_date TEXT,
@@ -177,7 +177,7 @@ CREATE TABLE IF NOT EXISTS project_updates (
   author_name TEXT NOT NULL,
   body TEXT NOT NULL,
   next_action TEXT NOT NULL DEFAULT '',
-  status TEXT NOT NULL CHECK(status IN ('planned','in_progress','on_hold','complete_monitoring','completed','cancelled')),
+  status TEXT NOT NULL CHECK(status IN ('planned','in_progress','on_hold','complete_monitoring','prototype','completed','cancelled')),
   progress INTEGER NOT NULL CHECK(progress BETWEEN 0 AND 100),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -354,6 +354,40 @@ function tableDefinition(table: string) {
   return row?.sql ?? "";
 }
 
+/**
+ * SQLite can't change a CHECK, so the table is rebuilt from its own definition with the status added. Every column,
+ * row, index and trigger is carried over; if a row or a link to it would be lost, nothing changes.
+ */
+function ensureStatusAllowsPrototype(table: "projects" | "project_updates") {
+  const before = tableDefinition(table);
+  if (before.includes("'prototype'")) return;
+  const copy = `__${table}_prototype`;
+  const sql = before.replace("'complete_monitoring',", "'complete_monitoring','prototype',").replace(new RegExp(`^CREATE TABLE\\s+["'\\[\`]?${table}["'\\]\`]?`, "i"), `CREATE TABLE ${copy}`);
+  if (!sql.includes("'prototype'") || !sql.startsWith(`CREATE TABLE ${copy}`)) throw new Error(`Could not add the prototype status to ${table}`);
+  const rows = (name: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n;
+  const brokenLinks = () => (db.pragma("foreign_key_check") as unknown[]).length;
+  db.pragma("foreign_keys = OFF");
+  db.pragma("legacy_alter_table = ON");
+  try {
+    db.transaction(() => {
+      const extras = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND type IN ('index','trigger') AND sql IS NOT NULL").all(table) as { sql: string }[];
+      const sequence = db.prepare("SELECT seq FROM sqlite_sequence WHERE name = ?").get(table) as { seq: number } | undefined;
+      const count = rows(table), broken = brokenLinks();
+      db.exec(sql);
+      db.exec(`INSERT INTO ${copy} SELECT * FROM ${table}; DROP TABLE ${table}; ALTER TABLE ${copy} RENAME TO ${table};`);
+      extras.forEach(extra => db.exec(extra.sql));
+      if (sequence) {
+        db.prepare("DELETE FROM sqlite_sequence WHERE name = ?").run(table);
+        db.prepare("INSERT INTO sqlite_sequence(name, seq) VALUES (?, ?)").run(table, sequence.seq);
+      }
+      if (rows(table) !== count || brokenLinks() > broken) throw new Error(`Adding the prototype status to ${table} would have lost records`);
+    })();
+  } finally {
+    db.pragma("legacy_alter_table = OFF");
+    db.pragma("foreign_keys = ON");
+  }
+}
+
 function ensureProjectStatusCheckAllowsMonitoring() {
   const needsProjects = !tableDefinition("projects").includes("'complete_monitoring'");
   const needsUpdates = !tableDefinition("project_updates").includes("'complete_monitoring'");
@@ -485,9 +519,13 @@ ensureColumn("projects", "group_id", "INTEGER REFERENCES project_groups(id) ON D
 ensureColumn("project_groups", "qr_token", "TEXT");
 // When a portfolio starts its later phases: develop, user testing, handover. Research, the first, starts with its first project.
 for (const phase of [1, 2, 3]) ensureColumn("project_groups", `phase${phase}_date`, "TEXT");
+// When the portfolio should be finished; without one it ends with its last project.
+ensureColumn("project_groups", "due_date", "TEXT");
 // start_date and due_date are the plan; these are when the work really started and finished.
 ensureColumn("projects", "actual_start", "TEXT");
 ensureColumn("projects", "actual_end", "TEXT");
+ensureStatusAllowsPrototype("projects");
+ensureStatusAllowsPrototype("project_updates");
 {
   const missing = db.prepare("SELECT id FROM project_groups WHERE qr_token IS NULL").all() as { id: number }[];
   const setToken = db.prepare("UPDATE project_groups SET qr_token = ? WHERE id = ?");
